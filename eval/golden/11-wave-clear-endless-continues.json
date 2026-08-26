@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "id": "G-011",
+  "name": "wave-clear-beyond-authored-table-continues",
+  "why": "Waves are endless (DEC-028): clearing wave 10 \u2014 the last authored wave \u2014 behaves exactly like any other wave clear and leads to planning for wave 11, never a victory state.",
+  "covers": [
+    "B-006"
+  ],
+  "case_type": "boundary",
+  "traces_to": [
+    "BRIEF-1",
+    "DEC-028",
+    "BRIEF-5"
+  ],
+  "defends_against": "A leftover 10-wave cap declaring victory (or halting the match) once the authored wave table is exhausted.",
+  "time_sensitive": false,
+  "given": {
+    "inputs": {
+      "kill": {
+        "monster_id": "m99",
+        "monster_type": "bull_behemoth",
+        "bounty": 50,
+        "killer_hero_id": "hero_b"
+      }
+    },
+    "preexisting_state": {
+      "wave": {
+        "number": 10,
+        "living_monster_ids": [
+          "m99"
+        ]
+      },
+      "team": {
+        "scrip": 40
+      }
+    },
+    "configuration": {},
+    "clock": {}
+  },
+  "when": {
+    "operation": "record_monster_kill",
+    "input_refs": [
+      "m99"
+    ]
+  },
+  "expect": {
+    "exact": {
+      "result": {
+        "monster_id": "m99",
+        "bounty_awarded": 50,
+        "scrip_after": 90,
+        "living_monsters_remaining": 0,
+        "wave_complete": true
+      },
+      "state_changes": [
+        {
+          "entity": "m99",
+          "field": "alive",
+          "from": true,
+          "to": false
+        },
+        {
+          "entity": "team",
+          "field": "scrip",
+          "from": 40,
+          "to": 90
+        },
+        {
+          "entity": "match",
+          "field": "phase",
+          "from": "combat",
+          "to": "planning"
+        }
+      ],
+      "emitted_events": [
+        {
+          "type": "monster_killed",
+          "monster_id": "m99",
+          "bounty": 50
+        },
+        {
+          "type": "wave_complete",
+          "wave": 10
+        }
+      ],
+      "external_calls": []
+    },
+    "properties": []
+  }
+}

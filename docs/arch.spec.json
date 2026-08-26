@@ -1,0 +1,181 @@
+{
+  "groups": [
+    {
+      "id": "client",
+      "label": "Web Client — Babylon.js (x1-4 players)"
+    },
+    {
+      "id": "net",
+      "label": "Colyseus Node Server"
+    },
+    {
+      "id": "host",
+      "label": "Server-Authoritative Simulation (Colyseus room)"
+    },
+    {
+      "id": "data",
+      "label": "Data & Tests"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "input",
+      "label": "Input + Tilted Isometric Camera",
+      "layer": 0,
+      "group": "client"
+    },
+    {
+      "id": "hud",
+      "label": "HUD / Planning UI\n(scrip, timer, shop, wave banner)",
+      "layer": 0,
+      "group": "client"
+    },
+    {
+      "id": "render",
+      "label": "Rendering + VFX\n(Lantern Deep 3D colony, glow/fog)",
+      "layer": 0,
+      "group": "client"
+    },
+    {
+      "id": "lobby",
+      "label": "Room Registry\n(join codes)",
+      "layer": 1,
+      "group": "net"
+    },
+    {
+      "id": "relay",
+      "label": "WebSocket Transport\n(browser-native, no NAT setup)",
+      "layer": 1,
+      "group": "net"
+    },
+    {
+      "id": "netcode",
+      "label": "Colyseus Room\n(state sync + command messages)",
+      "layer": 1,
+      "group": "host",
+      "accent": true
+    },
+    {
+      "id": "fsm",
+      "label": "Match FSM\nlobby > planning > combat > defeat\n(endless waves)",
+      "layer": 2,
+      "group": "host",
+      "accent": true
+    },
+    {
+      "id": "sim",
+      "label": "GameSim Core (pure TypeScript)\ntargeting, combat, economy,\nXP/leveling, status effects, phase rules",
+      "layer": 2,
+      "group": "host",
+      "accent": true
+    },
+    {
+      "id": "director",
+      "label": "Wave Director\nspawn schedules per entry point",
+      "layer": 2,
+      "group": "host"
+    },
+    {
+      "id": "nav",
+      "label": "Navmesh Pathfinding\n(recast-navigation-js)",
+      "layer": 2,
+      "group": "host"
+    },
+    {
+      "id": "configs",
+      "label": "JSON/TS Configs\nmonsters, heroes, placeables, waves",
+      "layer": 3,
+      "group": "data"
+    },
+    {
+      "id": "golden",
+      "label": "Golden Fixture Adapter\neval/golden/*.json via Vitest",
+      "layer": 3,
+      "group": "data"
+    },
+    {
+      "id": "profiles",
+      "label": "Profile Store + Leaderboard (SQLite/JSON)\nprofiles keyed by callsign;\nrun entries (party name, members, wave)",
+      "layer": 3,
+      "group": "data",
+      "accent": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "input",
+      "to": "netcode",
+      "label": "player commands (messages)"
+    },
+    {
+      "from": "netcode",
+      "to": "hud",
+      "label": "replicated state"
+    },
+    {
+      "from": "netcode",
+      "to": "render",
+      "label": "entity transforms"
+    },
+    {
+      "from": "lobby",
+      "to": "netcode",
+      "label": "session join"
+    },
+    {
+      "from": "relay",
+      "to": "netcode",
+      "label": "transport"
+    },
+    {
+      "from": "netcode",
+      "to": "fsm",
+      "label": "validated commands"
+    },
+    {
+      "from": "fsm",
+      "to": "sim",
+      "label": "phase-gated ops"
+    },
+    {
+      "from": "fsm",
+      "to": "director",
+      "label": "start wave N"
+    },
+    {
+      "from": "director",
+      "to": "sim",
+      "label": "spawn monsters"
+    },
+    {
+      "from": "sim",
+      "to": "nav",
+      "label": "move-to-target queries"
+    },
+    {
+      "from": "configs",
+      "to": "sim",
+      "label": "stats/costs"
+    },
+    {
+      "from": "configs",
+      "to": "director",
+      "label": "wave tables"
+    },
+    {
+      "from": "golden",
+      "to": "sim",
+      "label": "drives operations"
+    },
+    {
+      "from": "sim",
+      "to": "profiles",
+      "label": "save on level-up & match end"
+    },
+    {
+      "from": "profiles",
+      "to": "fsm",
+      "label": "load profiles at lobby join"
+    }
+  ]
+}

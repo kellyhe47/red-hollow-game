@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "id": "G-031",
+  "name": "defeat-records-party-run-entry",
+  "why": "A defeated party names itself and enters the shared leaderboard as one ranked run entry \u2014 solo and parties on the same board, scored by the wave they made it to.",
+  "covers": [
+    "B-020"
+  ],
+  "case_type": "happy",
+  "traces_to": [
+    "DEC-028",
+    "DEC-029",
+    "BRIEF-2"
+  ],
+  "defends_against": "The run recorded under one player's callsign instead of the party name, member callsigns dropped, separate solo/party boards, or entries ranked by anything but wave reached.",
+  "time_sensitive": false,
+  "given": {
+    "inputs": {
+      "party_name": "dusty-boys",
+      "players": [
+        {
+          "id": "p1",
+          "callsign": "tex"
+        },
+        {
+          "id": "p2",
+          "callsign": "doc"
+        }
+      ]
+    },
+    "preexisting_state": {
+      "wave": {
+        "number": 7,
+        "living_monster_ids": [
+          "m1",
+          "m2"
+        ]
+      },
+      "match": {
+        "status": "defeat"
+      },
+      "leaderboard": [
+        {
+          "name": "old-timers",
+          "members": [
+            "hank"
+          ],
+          "wave_reached": 9
+        },
+        {
+          "name": "doc",
+          "members": [
+            "doc"
+          ],
+          "wave_reached": 8
+        }
+      ]
+    },
+    "configuration": {},
+    "clock": {}
+  },
+  "when": {
+    "operation": "record_defeat_to_leaderboard",
+    "input_refs": [
+      "p1",
+      "p2"
+    ]
+  },
+  "expect": {
+    "exact": {
+      "result": {
+        "wave_reached": 7,
+        "entry": {
+          "name": "dusty-boys",
+          "members": [
+            "doc",
+            "tex"
+          ],
+          "wave_reached": 7
+        },
+        "entries": [
+          {
+            "rank": 1,
+            "name": "old-timers",
+            "members": [
+              "hank"
+            ],
+            "wave_reached": 9
+          },
+          {
+            "rank": 2,
+            "name": "doc",
+            "members": [
+              "doc"
+            ],
+            "wave_reached": 8
+          },
+          {
+            "rank": 3,
+            "name": "dusty-boys",
+            "members": [
+              "doc",
+              "tex"
+            ],
+            "wave_reached": 7
+          }
+        ]
+      },
+      "state_changes": [
+        {
+          "entity": "leaderboard",
+          "field": "entry_count",
+          "from": 2,
+          "to": 3
+        }
+      ],
+      "emitted_events": [
+        {
+          "type": "leaderboard_updated",
+          "wave_reached": 7
+        }
+      ],
+      "external_calls": [
+        {
+          "target": "leaderboard_store",
+          "op": "record",
+          "name": "dusty-boys",
+          "members": [
+            "doc",
+            "tex"
+          ],
+          "wave_reached": 7
+        }
+      ]
+    },
+    "properties": []
+  }
+}
