@@ -1,8 +1,10 @@
 // The Lantern Deep colony scene (DEC-025 palette/lighting + DEC-026
 // presentation), assembled per the owner-approved fidelity plan in
-// art/AUDIT.md: emissive facade windows through the glow layer, instanced
-// background block clusters, layered haze + fog + bloom grade, amber sourced
-// light only. Built headlessly-testable: everything works under NullEngine.
+// art/AUDIT.md and the township directive (2026-08-26): family homes stacked
+// in tiers, carved into rock, stone stairwells and bridges, street-level
+// awnings/depots — rock reads CARVED, not built from timber. Township tiles
+// (docs/comfy-prompts/06) drop in via fallback chains when they land.
+// Built headlessly-testable: everything works under NullEngine.
 
 import { Scene } from '@babylonjs/core/scene';
 import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
@@ -46,6 +48,55 @@ function tryTexture(scene: Scene, url: string): Texture | null {
   }
 }
 
+/** Load urls[0]; on failure fall through to the next. Applies uv + slot via
+ * `assign` for whichever loads. Township tiles drop in ahead of the stand-ins. */
+function chainTexture(
+  scene: Scene,
+  urls: string[],
+  u: number,
+  v: number,
+  assign: (t: Texture) => void,
+): void {
+  const [head, ...rest] = urls;
+  if (!head) return;
+  try {
+    const tex = new Texture(head, scene, undefined, undefined, undefined, () => {
+      tex.uScale = u;
+      tex.vScale = v;
+      assign(tex);
+    }, () => {
+      chainTexture(scene, rest, u, v, assign);
+    });
+  } catch {
+    chainTexture(scene, rest, u, v, assign);
+  }
+}
+
+/** Material whose maps prefer the township tile set and fall back to the
+ * existing committed sets until the 06-brief tiles land. */
+function townshipMaterial(
+  scene: Scene,
+  name: string,
+  slug: string | null,
+  fallbackBase: string | null,
+  fallbackColor: string,
+  u = 2,
+  v = 2,
+): StandardMaterial {
+  const mat = new StandardMaterial(name, scene);
+  mat.diffuseColor = hex(fallbackColor);
+  mat.specularColor = new Color3(0.04, 0.03, 0.02);
+  mat.maxSimultaneousLights = 8;
+  const bases = [
+    ...(slug ? [`/art/textures/${slug}_v1`] : []),
+    ...(fallbackBase ? [fallbackBase] : []),
+  ];
+  chainTexture(scene, bases.map((b) => `${b}_512.png`), u, v, (t) => (mat.diffuseTexture = t));
+  chainTexture(scene, bases.map((b) => `${b}_normal.png`), u, v, (t) => (mat.bumpTexture = t));
+  chainTexture(scene, bases.map((b) => `${b}_ao.png`), u, v, (t) => (mat.ambientTexture = t));
+  return mat;
+}
+
 function surfaceMaterial(
   scene: Scene,
   name: string,
@@ -54,29 +105,147 @@ function surfaceMaterial(
   u = 2,
   v = 2,
 ): StandardMaterial {
-  const mat = new StandardMaterial(name, scene);
-  mat.diffuseColor = hex(fallback);
-  mat.specularColor = new Color3(0.04, 0.03, 0.02);
-  mat.maxSimultaneousLights = 8; // many amber points + hero lanterns
-  const tex = tryTexture(scene, `${base}_512.png`);
-  if (tex) {
-    tex.uScale = u;
-    tex.vScale = v;
-    mat.diffuseTexture = tex;
+  return townshipMaterial(scene, name, null, base, fallback, u, v);
+}
+
+interface TownshipMats {
+  walls: StandardMaterial[];
+  lintel: StandardMaterial;
+  roof: StandardMaterial;
+  roofEdge: StandardMaterial;
+  stairs: StandardMaterial;
+  bridge: StandardMaterial;
+  awning: StandardMaterial;
+  depot: StandardMaterial;
+  windowStrips: StandardMaterial[];
+}
+
+interface ClusterOpts {
+  prefix: string;
+  cx: number;
+  cz: number;
+  baseW: number;
+  baseD: number;
+  baseH: number;
+  tiers: number;
+  /** Street-level dressing: lintel base, awning, depot door. */
+  street: boolean;
+  windowChance: number;
+  roofClutter: StandardMaterial[] | null;
+}
+
+interface ClusterResult {
+  meshes: Mesh[];
+  topY: number;
+  topW: number;
+}
+
+/** One township cluster: tiered shrinking levels carved from rock, flat rock
+ * roof with a stone edge course, a stairwell strip, street-level life. */
+function buildCluster(
+  scene: Scene,
+  mats: TownshipMats,
+  rand: () => number,
+  o: ClusterOpts,
+): ClusterResult {
+  const meshes: Mesh[] = [];
+  let w = o.baseW;
+  let d = o.baseD;
+  let y = 0;
+  let ox = 0;
+  let oz = 0;
+  let rot = (rand() - 0.5) * 0.14;
+
+  for (let t = 0; t < o.tiers; t++) {
+    const h = t === 0 ? o.baseH : o.baseH * (0.68 + rand() * 0.22);
+    const box = MeshBuilder.CreateBox(`${o.prefix}_t${t}`, { width: w, depth: d, height: h }, scene);
+    box.position.set(o.cx + ox, y + h / 2, o.cz + oz);
+    box.rotation.y = rot;
+    box.material =
+      t === 0 && o.street ? mats.lintel : mats.walls[Math.floor(rand() * mats.walls.length)]!;
+    box.isPickable = false;
+    meshes.push(box);
+
+    // window band on upper tiers
+    if (t > 0 && rand() < o.windowChance) {
+      const strip = MeshBuilder.CreatePlane(`${o.prefix}_win${t}`, { width: w * 0.72, height: 0.32 }, scene);
+      strip.position.set(o.cx + ox, y + h * 0.55, o.cz + oz - d / 2 - 0.03);
+      strip.rotation.y = Math.PI + rot;
+      strip.material = mats.windowStrips[Math.floor(rand() * mats.windowStrips.length)]!;
+      strip.isPickable = false;
+      meshes.push(strip);
+    }
+
+    y += h;
+    if (t < o.tiers - 1) {
+      const shrink = 0.6 + rand() * 0.18;
+      const nw = w * shrink;
+      const nd = d * shrink;
+      ox += (rand() - 0.5) * (w - nw) * 0.8;
+      oz += (rand() - 0.5) * (d - nd) * 0.8;
+      w = nw;
+      d = nd;
+      rot += (rand() - 0.5) * 0.18;
+    }
   }
-  const bump = tryTexture(scene, `${base}_normal.png`);
-  if (bump) {
-    bump.uScale = u;
-    bump.vScale = v;
-    mat.bumpTexture = bump;
+
+  // flat rock roof: stone edge course inset under a packed-earth slab
+  const edge = MeshBuilder.CreateBox(`${o.prefix}_roofedge`, { width: w + 0.26, depth: d + 0.26, height: 0.2 }, scene);
+  edge.position.set(o.cx + ox, y + 0.1, o.cz + oz);
+  edge.rotation.y = rot;
+  edge.material = mats.roofEdge;
+  edge.isPickable = false;
+  meshes.push(edge);
+  const slab = MeshBuilder.CreateBox(`${o.prefix}_roof`, { width: w - 0.1, depth: d - 0.1, height: 0.14 }, scene);
+  slab.position.set(o.cx + ox, y + 0.27, o.cz + oz);
+  slab.rotation.y = rot;
+  slab.material = mats.roof;
+  slab.isPickable = false;
+  meshes.push(slab);
+  const topY = y + 0.34;
+
+  // stairwell strip climbing a face — the levels are REACHED, not decorative
+  const stairH = Math.min(y, o.baseH * 2.1);
+  const stairs = MeshBuilder.CreatePlane(`${o.prefix}_stairs`, { width: 0.95, height: stairH }, scene);
+  const side = rand() < 0.5 ? 1 : -1;
+  stairs.position.set(o.cx + side * (o.baseW / 2 + 0.03), stairH / 2, o.cz + (rand() - 0.5) * o.baseD * 0.4);
+  stairs.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+  stairs.material = mats.stairs; // shared; vScale is fixed at material creation
+  stairs.isPickable = false;
+  meshes.push(stairs);
+
+  if (o.street) {
+    // bazaar awning jutting toward the playfield (south face)
+    const awn = MeshBuilder.CreatePlane(`${o.prefix}_awning`, { width: o.baseW * (0.4 + rand() * 0.25), height: 1.25 }, scene);
+    awn.position.set(o.cx + (rand() - 0.5) * o.baseW * 0.4, 2.25, o.cz - o.baseD / 2 - 0.55);
+    awn.rotation.x = -0.9; // tilted canvas
+    awn.material = mats.awning;
+    awn.isPickable = false;
+    awn.material.backFaceCulling = false;
+    meshes.push(awn);
+    // depot rolling door on a ground-level face
+    if (rand() < 0.75) {
+      const door = MeshBuilder.CreatePlane(`${o.prefix}_depot`, { width: 1.7, height: 2.1 }, scene);
+      door.position.set(o.cx + o.baseW * (rand() - 0.5) * 0.5, 1.05, o.cz - o.baseD / 2 - 0.04);
+      door.rotation.y = Math.PI;
+      door.material = mats.depot;
+      door.isPickable = false;
+      meshes.push(door);
+    }
   }
-  const ao = tryTexture(scene, `${base}_ao.png`);
-  if (ao) {
-    ao.uScale = u;
-    ao.vScale = v;
-    mat.ambientTexture = ao;
+
+  // roofline clutter cards on some flat roofs
+  if (o.roofClutter && rand() < 0.5) {
+    const cardMat = o.roofClutter[Math.floor(rand() * o.roofClutter.length)]!;
+    const card = MeshBuilder.CreatePlane(`${o.prefix}_clutter`, { width: 1.5, height: 1.5 }, scene);
+    card.position.set(o.cx + ox, topY + 0.72, o.cz + oz);
+    card.billboardMode = 2; // BILLBOARDMODE_Y — roof prop card
+    card.material = cardMat;
+    card.isPickable = false;
+    meshes.push(card);
   }
-  return mat;
+
+  return { meshes, topY, topW: w };
 }
 
 export interface EnvironmentHandles {
@@ -158,8 +327,8 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
 
   // Ground: cavern floor with a rotated cracked-soil breakup layer (anti-tiling).
   const [hx, hz] = COLONY_MAP.halfExtents;
-  const ground = MeshBuilder.CreateGround('ground', { width: hx * 2 + 10, height: hz * 2 + 10 }, scene);
-  ground.material = surfaceMaterial(scene, 'mat_ground', '/art/textures/cavern-ground_v1', '#4a2f1c', 10, 10);
+  const ground = MeshBuilder.CreateGround('ground', { width: hx * 2 + 50, height: hz * 2 + 50 }, scene);
+  ground.material = surfaceMaterial(scene, 'mat_ground', '/art/textures/cavern-ground_v1', '#4a2f1c', 13, 13);
   ground.receiveShadows = true;
 
   if (!opts.lite) {
@@ -227,10 +396,18 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   }
   dome.material = domeMat;
 
-  // Block materials (now with derived normal/AO — AUDIT A2 fixed).
-  const wallMat = surfaceMaterial(scene, 'mat_hab_wall', '/art/textures/hab-block-wall_v1', '#5a4630');
-  const cladMat = surfaceMaterial(scene, 'mat_hab_clad', '/art/textures/hab-block-cladding_v1', '#4e3a28');
-  const roofMat = surfaceMaterial(scene, 'mat_hab_roof', '/art/textures/hab-block-roof_v1', '#3c2c1e');
+  // ---- Township material bank (06-brief tiles first, stand-ins until then).
+  // Carved rock dominates; timber/brass wear rides the lintel walls (~30%).
+  const carvedA = townshipMaterial(scene, 'mat_carved_home', 'carved-home-wall', '/art/textures/sandstone-wall_v1', '#5a3d28');
+  const carvedB = townshipMaterial(scene, 'mat_carved_home_b', 'carved-home-wall', '/art/textures/sandstone-wall_v1', '#54382a', 3, 2);
+  const masonry = townshipMaterial(scene, 'mat_masonry', 'stacked-masonry-wall', '/art/textures/colony-wall_v1', '#4e3626');
+  const masonryB = townshipMaterial(scene, 'mat_masonry_b', 'stacked-masonry-wall', '/art/textures/colony-wall_v1', '#463122', 2.6, 2.6);
+  const lintel = townshipMaterial(scene, 'mat_lintel', 'township-lintel-wall', '/art/textures/saloon-planking_v2', '#5c4026');
+  const flatRoof = townshipMaterial(scene, 'mat_flat_roof', 'flat-rock-roof', '/art/textures/cracked-soil_v1', '#3d2b1c', 1.5, 1.5);
+  const stairsMat = townshipMaterial(scene, 'mat_stairs', 'stone-stairs', '/art/textures/gravel-border_v1', '#4a3524', 1, 4);
+  const bridgeMat = townshipMaterial(scene, 'mat_bridge', 'bridge-planks', '/art/textures/saloon-planking_v2', '#4e3a22', 1, 3);
+  const awningMat = townshipMaterial(scene, 'mat_awning', 'bazaar-awning', null, '#5e3c26', 1.4, 1);
+  const depotMat = townshipMaterial(scene, 'mat_depot', 'depot-door', '/art/textures/metal-floor-plate_v2', '#4a4038', 1, 1);
   const deckMat = surfaceMaterial(scene, 'mat_deck', '/art/textures/colony-decking_v1', '#54402c', 3, 3);
 
   // Window-strip band (art/textures/window-strip_v1): albedo + emissive mask
@@ -254,42 +431,70 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     windowStripMats.push(m);
   }
 
-  // Hotspot shelters: stacked Lykos colony blocks + painted facade with the
-  // derived window-emissive mask (AUDIT plan #1 — the single biggest step).
+  // roof clutter cards from existing prop paintings
+  const roofClutterMats: StandardMaterial[] = [];
+  for (const prop of ['barrel-cluster_v1_1024', 'antenna-mast_v2_1024']) {
+    const m = new StandardMaterial(`mat_roofclutter_${prop}`, scene);
+    const t = tryTexture(scene, `/art/props/${prop}.png`);
+    if (t) {
+      t.hasAlpha = true;
+      m.diffuseTexture = t;
+      m.useAlphaFromDiffuseTexture = true;
+    }
+    m.specularColor = Color3.Black();
+    m.backFaceCulling = false;
+    roofClutterMats.push(m);
+  }
+
+  const townshipMats: TownshipMats = {
+    walls: [carvedA, carvedB, masonry, masonryB],
+    lintel,
+    roof: flatRoof,
+    roofEdge: masonry,
+    stairs: stairsMat,
+    bridge: bridgeMat,
+    awning: awningMat,
+    depot: depotMat,
+    windowStrips: windowStripMats,
+  };
+
+  let seed = 20260824;
+  const rand = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+
+  // Hotspot shelters: tiered carved-home clusters; the painted facade with its
+  // inhabited window emissive stays the shelter's street face + identity.
   const hotspotBlocks = new Map<string, Mesh[]>();
   const facadeEmissives = new Map<string, { mat: StandardMaterial; inhabited: Texture | null; plain: Texture | null }>();
   for (const hs of COLONY_MAP.hotspots) {
-    const blocks: Mesh[] = [];
     const [hw, hd] = hs.halfExtents;
-    const base = MeshBuilder.CreateBox(`hs_${hs.id}_base`, { width: hw * 2, depth: hd * 2, height: 3.2 }, scene);
-    base.position = toV3(hs.pos, 1.6);
-    base.material = wallMat;
-    blocks.push(base);
-
-    const upper = MeshBuilder.CreateBox(`hs_${hs.id}_upper`, { width: hw * 1.3, depth: hd * 1.2, height: 2.4 }, scene);
-    upper.position = toV3(hs.pos, 3.2 + 1.2);
-    upper.position.x += hw * 0.25;
-    upper.rotation.y = 0.12;
-    upper.material = cladMat;
-    blocks.push(upper);
-
-    const roof = MeshBuilder.CreateBox(`hs_${hs.id}_roof`, { width: hw * 1.4, depth: hd * 1.3, height: 0.3 }, scene);
-    roof.position = toV3(hs.pos, 3.2 + 2.4 + 0.15);
-    roof.position.x += hw * 0.25;
-    roof.rotation.y = 0.12;
-    roof.material = roofMat;
-    blocks.push(roof);
+    const cluster = buildCluster(scene, townshipMats, rand, {
+      prefix: `hs_${hs.id}`,
+      cx: hs.pos[0],
+      cz: hs.pos[1],
+      baseW: hw * 2,
+      baseD: hd * 2,
+      baseH: 3.2,
+      tiers: 3,
+      street: true,
+      windowChance: 1,
+      roofClutter: roofClutterMats,
+    });
+    const blocks: Mesh[] = [...cluster.meshes];
 
     // Painted hab facade on the spawn-facing side, windows lit via the
-    // derived emissive mask (amber-tinted — AUDIT A6 accepted with tint).
+    // derived emissive mask (silhouettes vanish on loss — strict swap).
     const facadeName = FACADES[hs.id];
     const facade = MeshBuilder.CreatePlane(`hs_${hs.id}_facade`, { width: hw * 2, height: 3.2 }, scene);
     facade.position = toV3(hs.pos, 1.6);
-    facade.position.z -= hd + 0.06;
+    facade.position.z -= hd + 0.08;
     facade.rotation.y = Math.PI; // face south toward the playfield
     const facadeMat = new StandardMaterial(`mat_facade_${hs.id}`, scene);
     facadeMat.specularColor = Color3.Black();
     facadeMat.diffuseColor = hex('#4e3a28');
+    facadeMat.maxSimultaneousLights = 8;
     const albedo = facadeName ? tryTexture(scene, `/art/props/${facadeName}_512.png`) : null;
     if (albedo) {
       albedo.hasAlpha = true;
@@ -323,42 +528,62 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     hotspotBlocks.set(hs.id, blocks);
   }
 
-  // Background skyline: instanced hab-block clusters outside the playfield
-  // (AUDIT plan #2 — density by instancing; silhouettes over detail).
-  const masterA = MeshBuilder.CreateBox('bg_master_a', { size: 1 }, scene);
-  masterA.material = wallMat;
-  masterA.setEnabled(false);
-  const masterB = MeshBuilder.CreateBox('bg_master_b', { size: 1 }, scene);
-  masterB.material = cladMat;
-  masterB.setEnabled(false);
-  let seed = 20260824;
-  const rand = () => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
-    return seed / 2147483648;
-  };
-  for (let i = 0; i < (opts.lite ? 0 : 90); i++) {
-    const angle = rand() * Math.PI * 2;
-    const dist = 33 + rand() * 14;
-    const x = Math.cos(angle) * dist;
-    const z = Math.sin(angle) * dist;
-    const w = 2 + rand() * 4;
-    const h = 2 + rand() * (6 + (dist - 33) * 0.5); // taller further out
-    const master = rand() < 0.5 ? masterA : masterB;
-    const inst = master.createInstance(`bg_block_${i}`);
-    inst.scaling.set(w, h, w * (0.7 + rand() * 0.6));
-    inst.position.set(x, h / 2 - 0.2, z);
-    inst.rotation.y = rand() * Math.PI;
-    inst.isPickable = false;
-    // scatter lit window strips on ~40% of blocks
-    if (rand() < 0.4) {
-      const strip = MeshBuilder.CreatePlane(`bg_win_${i}`, { width: w * 0.8, height: 0.34 }, scene);
-      const toward = Math.atan2(-x, -z);
-      strip.position.set(x, h * (0.35 + rand() * 0.4), z);
-      strip.rotation.y = toward + Math.PI;
-      strip.position.x += Math.sin(toward) * (w * 0.36 + 0.05) * -1;
-      strip.position.z += Math.cos(toward) * (w * 0.36 + 0.05) * -1;
-      strip.material = windowStripMats[i % windowStripMats.length]!;
-      strip.isPickable = false;
+  // Playfield clutter: small carved homes replacing the old crate boxes.
+  const clutterSpots: [number, number][] = [
+    [-6, 20], [10, 3], [-22, -8], [20, -14], [-10, -24], [26, 15], [-27, 15], [8, -7],
+  ];
+  clutterSpots.forEach(([x, z], i) => {
+    buildCluster(scene, townshipMats, rand, {
+      prefix: `clutter_${i}`,
+      cx: x,
+      cz: z,
+      baseW: 2.6 + rand() * 1.6,
+      baseD: 2.2 + rand() * 1.4,
+      baseH: 2.2,
+      tiers: 1 + Math.floor(rand() * 2),
+      street: rand() < 0.45,
+      windowChance: 0.7,
+      roofClutter: roofClutterMats,
+    });
+  });
+
+  // Background skyline: tiered township clusters carved into the cavern rim,
+  // linked by plank bridges at upper levels — the Lykos silhouette.
+  if (!opts.lite) {
+    const bgClusters: { x: number; z: number; topY: number }[] = [];
+    const COUNT = 26;
+    for (let i = 0; i < COUNT; i++) {
+      const angle = (i / COUNT) * Math.PI * 2 + rand() * 0.18;
+      const dist = 50 + rand() * 16;
+      const x = Math.cos(angle) * dist;
+      const z = Math.sin(angle) * dist;
+      const result = buildCluster(scene, townshipMats, rand, {
+        prefix: `bg_${i}`,
+        cx: x,
+        cz: z,
+        baseW: 4 + rand() * 4,
+        baseD: 3.5 + rand() * 3,
+        baseH: 2.6 + rand() * 1.4,
+        tiers: 2 + Math.floor(rand() * 3),
+        street: false,
+        windowChance: 0.85,
+        roofClutter: roofClutterMats,
+      });
+      bgClusters.push({ x, z, topY: result.topY });
+    }
+    // bridges between adjacent tall neighbours (background only, no gameplay)
+    for (let i = 0; i < bgClusters.length; i++) {
+      const a = bgClusters[i]!;
+      const b = bgClusters[(i + 1) % bgClusters.length]!;
+      const gap = Math.hypot(a.x - b.x, a.z - b.z);
+      if (gap > 5 && gap < 20 && rand() < 0.7) {
+        const y = Math.min(a.topY, b.topY) * (0.55 + rand() * 0.25);
+        const bridge = MeshBuilder.CreateBox(`bg_bridge_${i}`, { width: gap, height: 0.16, depth: 1.1 }, scene);
+        bridge.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);
+        bridge.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+        bridge.material = townshipMats.bridge;
+        bridge.isPickable = false;
+      }
     }
   }
 
@@ -372,7 +597,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   shaft.material = shaftMat;
   const shaftCage = MeshBuilder.CreateBox('lift_cage', { width: 4.4, depth: 4.4, height: 27 }, scene);
   shaftCage.position.set(14, 13, 45.5);
-  shaftCage.material = wallMat;
+  shaftCage.material = masonry;
 
   // Team spawn pad: the asset-track spawn-marker sprite over the deck ring.
   const pad = MeshBuilder.CreateGround('spawn_pad', { width: 5, height: 5 }, scene);
@@ -456,7 +681,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   for (const tunnel of COLONY_MAP.entryTunnels) {
     const frame = MeshBuilder.CreateBox(`tunnel_${tunnel.id}`, { width: 4.4, depth: 2.2, height: 3.6 }, scene);
     frame.position = toV3(tunnel.pos, 1.8);
-    frame.material = wallMat;
+    frame.material = masonry; // carved rock, not crate timber
     const mouth = MeshBuilder.CreatePlane(`mouth_${tunnel.id}`, { width: 5.6, height: 4.6 }, scene);
     mouth.position = toV3(tunnel.pos, 2.1);
     mouth.lookAt(toV3(COLONY_MAP.teamSpawn, 2.1));
