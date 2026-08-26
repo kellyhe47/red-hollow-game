@@ -81,6 +81,9 @@ def condition(path, out_png, out_normal):
 
     Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).save(out_png)
     Image.fromarray(nrm).save(out_normal)
+    # displacement/height map: silhouette inflation dome (drives relief-mesh bulge)
+    hdisp = (shape * (a > 0)) * 255.0
+    Image.fromarray(np.clip(hdisp, 0, 255).astype(np.uint8)).save(out_png.replace('.png', '_height.png'))
     return {"feet_y": fy, "bbox": [x0, y0, x1, y1], "px_height": int(y1 - y0 + 1)}
 
 manifest_all = {}
@@ -92,7 +95,7 @@ for (char, view), (ver, path) in sorted(CHARS.items()):
     manifest_all.setdefault(char, {})[view] = entry
     # mirrored variants for E/W facing (threequarter) and NE/NW variance (back)
     if view in ("threequarter", "back"):
-        for suffix in ("", "_normal"):
+        for suffix in ("", "_normal", "_height"):
             src = Image.open(os.path.join(d, f"{view}{suffix}.png"))
             mir = src.transpose(Image.FLIP_LEFT_RIGHT)
             if suffix == "_normal":   # mirroring flips X slope sign: invert R

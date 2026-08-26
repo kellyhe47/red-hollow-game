@@ -561,71 +561,71 @@
   },
   "spitter": {
     "back": {
-      "feet_y": 935,
+      "feet_y": 931,
       "bbox": [
-        50,
-        49,
-        871,
-        938
+        54,
+        53,
+        868,
+        934
       ],
-      "px_height": 890,
-      "source": "characters/spitter-card_v1_back.png"
+      "px_height": 882,
+      "source": "characters/spitter-card_v2_back.png"
     },
     "back_mirror": {
-      "feet_y": 935,
+      "feet_y": 931,
       "bbox": [
-        152,
-        49,
-        973,
-        938
+        155,
+        53,
+        969,
+        934
       ],
-      "px_height": 890,
-      "source": "characters/spitter-card_v1_back.png",
+      "px_height": 882,
+      "source": "characters/spitter-card_v2_back.png",
       "mirrored_from": "back"
     },
     "canon": {
-      "feet_y": 942,
+      "feet_y": 936,
       "bbox": [
-        157,
-        96,
-        882,
-        946
+        167,
+        102,
+        879,
+        941
       ],
-      "px_height": 851,
-      "source": "characters/spitter-card_v1.png"
+      "px_height": 840,
+      "source": "characters/spitter-card_v2.png"
     },
     "front": {
-      "feet_y": 945,
+      "feet_y": 938,
       "bbox": [
-        161,
-        106,
-        883,
-        950
+        165,
+        110,
+        880,
+        943
       ],
-      "px_height": 845,
-      "source": "characters/spitter-card_v1_front.png"
+      "px_height": 834,
+      "source": "characters/spitter-card_v2_front.png"
     },
     "threequarter": {
-      "feet_y": 955,
+      "feet_y": 947,
       "bbox": [
-        130,
-        50,
-        895,
-        960
+        134,
+        53,
+        892,
+        952
       ],
-      "px_height": 911,
-      "source": "characters/spitter-card_v1_threequarter.png"
+      "px_height": 900,
+      "source": "characters/spitter-card_v2_threequarter.png"
     },
     "threequarter_mirror": {
-      "feet_y": 955,
+      "feet_y": 947,
       "bbox": [
-        128,
-        50,
-        893,
-        960
+        131,
+        53,
+        889,
+        952
       ],
-      "px_height": 911,
-      "source": "characters/spitter-card_v1_threequarter.png",
+      "px_height": 900,
+      "source": "characters/spitter-card_v2_threequarter.png",
       "mirrored_from": "threequarter"
     },
     "facing_map": {
