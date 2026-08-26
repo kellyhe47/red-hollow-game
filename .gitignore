@@ -8,4 +8,4 @@ playwright-report/
 # playwright
 test-results/
 playwright-report/
-public/art/
+client/public/
