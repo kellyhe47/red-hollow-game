@@ -25,6 +25,12 @@ Notable deviations (all within BOARD "defaults you may restructure"):
 - Solo offline runs record to a localStorage leaderboard; server runs record to the server JSON store. S7 shows whichever authority is active.
 - `SimConfig.spawnBatchSize/spawnBatchIntervalSeconds` (5 / 7s): waves release in batches; wave completes only when the spawn queue is drained AND the last living monster dies. Colony scaled to 44-unit half-extents. Both were required to reproduce the C# probe findings' shape (see FINDINGS addendum).
 - Owner art-track directives (cross-session, 2026-08-26) are integrated: conditioned 8-way character card sets (feet pivot, camera-pitch back-tilt, sprite normals), VFX pack, world-UI decals, window-strip skyline, breach mouths, anti-tiling maps.
+- Solid buildings (owner directive via art track, 2026-08-26): characters/dashes/knockback
+  collide with hotspot + `COLONY_MAP.obstacles` footprints (`slideAgainstBuildings` /
+  `sweepAgainstBuildings` in match-sim; `buildingFootprints()` shared with placement, which
+  now rejects `inside_building`). Red-first `sim/test/collision.test.ts` (7 tests); goldens
+  untouched. Env ownership note: the b8 art/env session wound down — environment.ts is now
+  this session's to maintain; 06-tile fallback + snapshot-gate notes are below/in b8's entries.
 - Playtest fixes round 1 (owner playtest, 2026-08-26): hero card faces the cursor with aim
   priority over movement; every fired shot gets muzzle/recoil/tracer feedback (shell watches
   `lastBasicAttackAt` — no sim/fixture change); melee monsters lunge on `monster_attacked`;
