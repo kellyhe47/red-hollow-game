@@ -66,6 +66,17 @@ export const COLONY_MAP: ColonyMapSpec = {
     { id: 'home_far_e', pos: [26, 15], halfExtents: [1.9, 1.6] },
     { id: 'home_far_w', pos: [-27, 15], halfExtents: [1.6, 1.3] },
     { id: 'home_c', pos: [8, -7], halfExtents: [1.3, 1.1] },
+    // Mid-ring cluster (owner 2026-08-26): the township was too spread out —
+    // little homes ring the spawn so the center reads dense. Positions keep
+    // ≥~4u clearance from the tunnel→spawn/hotspot straight-line corridors
+    // (StraightLineOracle + axis slide: convex boxes only, no pockets) and
+    // leave (4,-7) placeable (collision.test pin).
+    { id: 'home_mid_nw', pos: [-5, 6], halfExtents: [1.2, 1.0] },
+    { id: 'home_mid_ne', pos: [6, 8], halfExtents: [1.4, 1.1] },
+    { id: 'home_mid_n', pos: [-4, 14], halfExtents: [1.3, 1.0] },
+    { id: 'home_mid_sw', pos: [-8, -5], halfExtents: [1.4, 1.2] },
+    { id: 'home_mid_s', pos: [2, -9], halfExtents: [1.1, 0.9] },
+    { id: 'home_mid_e', pos: [17, 2], halfExtents: [1.3, 1.1] },
     // lift cage tip crosses the north-east bound corner
     { id: 'lift_cage', pos: [14, 45.5], halfExtents: [2.2, 2.2] },
   ],

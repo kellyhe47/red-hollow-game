@@ -265,6 +265,9 @@ export interface EnvironmentHandles {
   occluderGroups: Mesh[][];
   /** Key-light shadow map for character cards (null in lite mode). */
   shadows: ShadowGenerator | null;
+  /** Civilian-shelter presence markers (string lights + amber ground ring),
+   * keyed by hotspot id — the shell darkens them when the shelter is lost. */
+  shelterMarkers: Map<string, Mesh[]>;
   glow: GlowLayer;
 }
 
@@ -509,6 +512,15 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   // inhabited window emissive stays the shelter's street face + identity.
   const occluderGroups: Mesh[][] = [];
   const hotspotBlocks = new Map<string, Mesh[]>();
+  const shelterMarkers = new Map<string, Mesh[]>();
+  // Shared shelter-marker materials: warm string-light bulbs + amber ring.
+  const shelterBulbMat = new StandardMaterial('mat_shelter_bulb', scene);
+  shelterBulbMat.emissiveColor = hex(PALETTE.lanternAmber);
+  shelterBulbMat.diffuseColor = Color3.Black();
+  const shelterRingMat = new StandardMaterial('mat_shelter_ring', scene);
+  shelterRingMat.emissiveColor = hex(PALETTE.lanternAmber).scale(0.8);
+  shelterRingMat.diffuseColor = Color3.Black();
+  shelterRingMat.disableLighting = true;
   const facadeEmissives = new Map<string, { mat: StandardMaterial; inhabited: Texture | null; plain: Texture | null }>();
   for (const hs of COLONY_MAP.hotspots) {
     const [hw, hd] = hs.halfExtents;
@@ -567,8 +579,34 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     lantern.intensity = 26;
     lantern.range = 16;
 
+    // "Civilians inside" must read at a glance (owner 2026-08-26): a string
+    // of warm bulbs across the facade top + an amber ground ring around the
+    // footprint. The shell darkens both when the shelter is lost (R-12).
+    const markers: Mesh[] = [];
+    const BULBS = 7;
+    for (let b = 0; b < BULBS; b++) {
+      const bulb = MeshBuilder.CreateSphere(`shelter_bulb_${hs.id}_${b}`, { diameter: 0.22, segments: 6 }, scene);
+      const bx = hs.pos[0] - hw + (hw * 2 * (b + 0.5)) / BULBS;
+      // gentle catenary sag between the facade corners
+      const sag = 0.28 * Math.sin((Math.PI * (b + 0.5)) / BULBS);
+      bulb.position.set(bx, 3.45 - sag, hs.pos[1] - hd - 0.14);
+      bulb.material = shelterBulbMat;
+      bulb.isPickable = false;
+      markers.push(bulb);
+    }
+    const ring = MeshBuilder.CreateTorus(
+      `shelter_ring_${hs.id}`,
+      { diameter: Math.max(hw, hd) * 2 + 3.6, thickness: 0.09, tessellation: 48 },
+      scene,
+    );
+    ring.position = toV3(hs.pos, 0.1);
+    ring.material = shelterRingMat;
+    ring.isPickable = false;
+    markers.push(ring);
+    shelterMarkers.set(hs.id, markers);
+
     hotspotBlocks.set(hs.id, blocks);
-    occluderGroups.push(blocks);
+    occluderGroups.push([...blocks, ...markers]); // markers ghost with the building
   }
 
   // Playfield clutter homes: built from the SIM's obstacle footprints so the
@@ -644,9 +682,14 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   shaftCage.material = masonry;
   occluderGroups.push([shaftCage]);
 
-  // Team spawn pad: the asset-track spawn-marker sprite over the deck ring.
-  const pad = MeshBuilder.CreateGround('spawn_pad', { width: 5, height: 5 }, scene);
-  pad.position = toV3(COLONY_MAP.teamSpawn, 0.06);
+  // Team spawn banner: the asset-track spawn-marker standard, standing
+  // upright in world space like the lantern posts (not a ground decal).
+  const banner = MeshBuilder.CreatePlane(
+    'spawn_banner',
+    { size: 3.6, sideOrientation: 2 }, // 2 = Mesh.DOUBLESIDE
+    scene,
+  );
+  banner.position = toV3(COLONY_MAP.teamSpawn, 1.8);
   const padSpriteMat = new StandardMaterial('mat_pad_sprite', scene);
   const padTex = tryTexture(scene, '/art/placeables/spawn-marker_v1_1024.png');
   if (padTex) {
@@ -660,8 +703,8 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   }
   padSpriteMat.specularColor = Color3.Black();
   padSpriteMat.maxSimultaneousLights = 8;
-  pad.material = padTex ? padSpriteMat : deckMat;
-  pad.receiveShadows = true;
+  banner.material = padTex ? padSpriteMat : deckMat;
+  banner.receiveShadows = true;
   const padRing = MeshBuilder.CreateTorus('spawn_ring', { diameter: 5.2, thickness: 0.12 }, scene);
   padRing.position = toV3(COLONY_MAP.teamSpawn, 0.14);
   const padMat = new StandardMaterial('mat_pad_ring', scene);
@@ -779,5 +822,5 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     lostMarkers.set(hs.id, decal);
   }
 
-  return { camera, tunnelMarkers, hotspotBlocks, lostMarkers, facadeEmissives, occluderGroups, shadows, glow };
+  return { camera, tunnelMarkers, hotspotBlocks, lostMarkers, facadeEmissives, occluderGroups, shadows, shelterMarkers, glow };
 }

@@ -496,6 +496,10 @@ export class GameShell {
       const light = this.scene.getLightByName(`light_${hs.id}`);
       if (light) light.setEnabled(hs.civilians > 0);
       this.env.lostMarkers.get(hs.id)?.setEnabled(hs.civilians === 0); // R-12 marking
+      // shelter presence markers (string lights + amber ring) die with it
+      for (const marker of this.env.shelterMarkers.get(hs.id) ?? []) {
+        marker.setEnabled(hs.civilians > 0);
+      }
       // strict swap: civilian silhouettes vanish and windows go dark on loss
       const fac = this.env.facadeEmissives.get(hs.id);
       if (fac) {
