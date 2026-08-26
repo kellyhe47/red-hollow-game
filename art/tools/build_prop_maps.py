@@ -18,14 +18,20 @@ GROUND = {"antenna-mast_v2_1024", "breach-mouth_v1_1024", "barrel-cluster_v1_102
           "lantern-post_v2_1024", "water-tower_v1_1024", "saloon-sign_v1_1024"}
 FACADES = {"saloon-hab-facade_v2_1024", "chapel-hab-facade_v1_1024",
            "homestead-hab-facade_v1_1024"}
+# placeable defense sprites (ground-standing), sourced from art/placeables/
+PLACEABLES_DIR = os.path.join(os.path.dirname(__file__), "..", "placeables")
+PLACEABLES = {os.path.splitext(os.path.basename(p))[0]
+              for p in glob.glob(os.path.join(PLACEABLES_DIR, "*.png"))
+              if not p.endswith("_normal.png")}
 
 def blurf(a, r):
     return np.asarray(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
                       .filter(ImageFilter.GaussianBlur(r)), dtype=float)
 
 manifest = {}
-for name in sorted(GROUND | FACADES):
-    src = os.path.join(PROPS, name + ".png")
+for name in sorted(GROUND | FACADES | PLACEABLES):
+    base = PLACEABLES_DIR if name in PLACEABLES else PROPS
+    src = os.path.join(base, name + ".png")
     if not os.path.exists(src):
         print("skip (missing):", name); continue
     im = Image.open(src).convert("RGBA")
@@ -39,9 +45,9 @@ for name in sorted(GROUND | FACADES):
     s = 46.0 / max(dx.std(), dy.std(), 1e-6)
     n = np.stack([np.clip(127.5+dx*s,0,255), np.clip(127.5-dy*s,0,255),
                   np.full_like(dx, 200.0), a], -1).astype(np.uint8)
-    Image.fromarray(n).save(os.path.join(PROPS, name + "_normal.png"))
+    Image.fromarray(n).save(os.path.join(base, name + "_normal.png"))
     entry = {"kind": "facade" if name in FACADES else "ground"}
-    if name in GROUND:
+    if name in GROUND or name in PLACEABLES:
         solid = (a > 128).sum(axis=1)
         rows = np.nonzero(solid >= a.shape[1] * 0.01)[0]
         entry["feet_y"] = int(rows.max()) if len(rows) else a.shape[0]-1

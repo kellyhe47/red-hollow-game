@@ -32,9 +32,11 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       cards per shelter doorway. Suits the characters-pipeline framing; hand to the placeables
       agent after its 8 keepers, or a characters-pipeline revival.
 - [ ] **Breach-mouth repaint** (needs #3): only if T-27 snapshots say the v1 composite reads weak.
-- [ ] **Placeable world art** — HANDED OFF to a dedicated Comfy agent 2026-08-26; brief =
-      `docs/comfy-prompts/05-placeables-agent.md` (8 keepers -> art/placeables/, then prop
-      conditioning + log + tick here). Icons exist; world reps are placeholder primitives today.
+- [x] **Placeable world art** — DONE 2026-08-26 by Placeables Pipeline agent. 8 keepers committed
+      to `art/placeables/` (barricade + damaged, spike-trap + broken, dynamite-trap, turret,
+      med-station, spawn-marker; 1024² real-alpha, BiRefNet-matted finals), conditioned via
+      `build_prop_maps.py` (`_normal.png` + props-manifest entries, kind=ground with feet_y),
+      logged in asset-log.csv; workflow = `art/workflows/placeables.json`.
 - [ ] A5 regen: antenna-mast + lantern-post repaint (painterly, replace cel-shaded outliers) —
       only the distant-dressing versions; near-camera lamps are engine primitives now.
 - [ ] A6 regen: homestead facade amber-warmth (engine tint is the interim fix).
@@ -46,8 +48,9 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       heal-pulse event wiring; strict inhabited->dark texture swap on shelter loss (currently
       emissive dimming — owner review to decide).
 - [ ] Placeables Comfy agent: 8 keepers -> art/placeables/ (resolver seam ready).
-- [ ] Owner look review at next build: shelter-loss read (dimming vs silhouettes-gone), spitter
-      card warmth, macro-variation strength.
+- [ ] Owner look review at next build: macro-variation strength (agent keeps current until told).
+- [x] Spitter halo fixed (v2 cards, conditioned set regenerated, 2026-08-26); strict
+      shelter-loss swap done by agent.
 
 ## Rules
 1. Every delivered file: repo-committed, named per convention, logged in `asset-log.csv`

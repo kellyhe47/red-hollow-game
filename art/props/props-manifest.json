@@ -19,6 +19,26 @@
       942
     ]
   },
+  "barricade-damaged_v1_1024": {
+    "kind": "ground",
+    "feet_y": 1005,
+    "bbox": [
+      157,
+      50,
+      773,
+      1007
+    ]
+  },
+  "barricade_v1_1024": {
+    "kind": "ground",
+    "feet_y": 989,
+    "bbox": [
+      221,
+      50,
+      820,
+      992
+    ]
+  },
   "breach-mouth_v1_1024": {
     "kind": "ground",
     "feet_y": 1008,
@@ -48,6 +68,16 @@
       964
     ]
   },
+  "dynamite-trap_v1_1024": {
+    "kind": "ground",
+    "feet_y": 881,
+    "bbox": [
+      101,
+      184,
+      919,
+      885
+    ]
+  },
   "homestead-hab-facade_v1_1024": {
     "kind": "facade",
     "bbox": [
@@ -67,6 +97,16 @@
       1023
     ]
   },
+  "med-station_v1_1024": {
+    "kind": "ground",
+    "feet_y": 879,
+    "bbox": [
+      114,
+      138,
+      894,
+      880
+    ]
+  },
   "saloon-hab-facade_v2_1024": {
     "kind": "facade",
     "bbox": [
@@ -84,6 +124,46 @@
       158,
       918,
       760
+    ]
+  },
+  "spawn-marker_v1_1024": {
+    "kind": "ground",
+    "feet_y": 1023,
+    "bbox": [
+      48,
+      40,
+      983,
+      1023
+    ]
+  },
+  "spike-trap-broken_v1_1024": {
+    "kind": "ground",
+    "feet_y": 922,
+    "bbox": [
+      89,
+      48,
+      945,
+      926
+    ]
+  },
+  "spike-trap_v1_1024": {
+    "kind": "ground",
+    "feet_y": 908,
+    "bbox": [
+      49,
+      91,
+      980,
+      909
+    ]
+  },
+  "turret_v1_1024": {
+    "kind": "ground",
+    "feet_y": 1023,
+    "bbox": [
+      80,
+      41,
+      979,
+      1023
     ]
   },
   "water-tower_v1_1024": {
