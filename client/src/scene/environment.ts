@@ -547,24 +547,24 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     hotspotBlocks.set(hs.id, blocks);
   }
 
-  // Playfield clutter: small carved homes replacing the old crate boxes.
-  const clutterSpots: [number, number][] = [
-    [-6, 20], [10, 3], [-22, -8], [20, -14], [-10, -24], [26, 15], [-27, 15], [8, -7],
-  ];
-  clutterSpots.forEach(([x, z], i) => {
+  // Playfield clutter homes: built from the SIM's obstacle footprints so the
+  // visual geometry and the collision AABBs are the same data ("we respect
+  // the physics of the space" — owner). Tier jitter stays inside the base.
+  for (const ob of COLONY_MAP.obstacles) {
+    if (!ob.id.startsWith('home_')) continue;
     buildCluster(scene, townshipMats, rand, {
-      prefix: `clutter_${i}`,
-      cx: x,
-      cz: z,
-      baseW: 2.6 + rand() * 1.6,
-      baseD: 2.2 + rand() * 1.4,
+      prefix: `clutter_${ob.id}`,
+      cx: ob.pos[0],
+      cz: ob.pos[1],
+      baseW: ob.halfExtents[0] * 2,
+      baseD: ob.halfExtents[1] * 2,
       baseH: 2.2,
       tiers: 1 + Math.floor(rand() * 2),
       street: rand() < 0.45,
       windowChance: 0.7,
       roofClutter: roofClutterMats,
     });
-  });
+  }
 
   // Background skyline: tiered township clusters carved into the cavern rim,
   // linked by plank bridges at upper levels — the Lykos silhouette.

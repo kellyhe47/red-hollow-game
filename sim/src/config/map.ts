@@ -13,12 +13,25 @@ export interface HotspotSpec {
   halfExtents: Vec2;
 }
 
+export interface ObstacleSpec {
+  id: string;
+  pos: Vec2;
+  /** AABB half-extents in the sim plane — the collision footprint. */
+  halfExtents: Vec2;
+}
+
 export interface ColonyMapSpec {
   /** Playable ground half-extents around origin. */
   halfExtents: Vec2;
   teamSpawn: Vec2;
   hotspots: HotspotSpec[];
   entryTunnels: { id: string; pos: Vec2 }[];
+  /** Solid building footprints inside the walkable playfield BEYOND the
+   * hotspot shelters ("we respect the physics of the space" — owner).
+   * The shell builds its clutter homes from exactly these; the sim blocks
+   * movement and placement against them + the hotspot footprints. Skyline
+   * rim clusters sit outside the movement clamp and need no entries. */
+  obstacles: ObstacleSpec[];
   /** Radius around a tunnel mouth where placement is rejected (R-24). */
   tunnelMouthRadius: number;
   /** Min distance between placeable centers (no overlap, R-24). */
@@ -44,4 +57,16 @@ export const COLONY_MAP: ColonyMapSpec = {
   ],
   tunnelMouthRadius: 3,
   placeableClearance: 1.5,
+  obstacles: [
+    { id: 'home_n', pos: [-6, 20], halfExtents: [1.7, 1.4] },
+    { id: 'home_ne', pos: [10, 3], halfExtents: [1.5, 1.3] },
+    { id: 'home_w', pos: [-22, -8], halfExtents: [2.0, 1.6] },
+    { id: 'home_e', pos: [20, -14], halfExtents: [1.8, 1.5] },
+    { id: 'home_s', pos: [-10, -24], halfExtents: [1.4, 1.2] },
+    { id: 'home_far_e', pos: [26, 15], halfExtents: [1.9, 1.6] },
+    { id: 'home_far_w', pos: [-27, 15], halfExtents: [1.6, 1.3] },
+    { id: 'home_c', pos: [8, -7], halfExtents: [1.3, 1.1] },
+    // lift cage tip crosses the north-east bound corner
+    { id: 'lift_cage', pos: [14, 45.5], halfExtents: [2.2, 2.2] },
+  ],
 };
