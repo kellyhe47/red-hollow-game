@@ -17,7 +17,7 @@ export interface IPathOracle {
 
 /** Straight-line oracle: nothing blocks, direct headings. Solo/test default. */
 export class StraightLineOracle implements IPathOracle {
-  blockingBarricade(): string | null {
+  blockingBarricade(_fromId: string, _from: Vec2, _toId: string, _to: Vec2): string | null {
     return null;
   }
   direction(from: Vec2, to: Vec2): Vec2 {
@@ -34,7 +34,7 @@ export class DeclaredBlockersOracle extends StraightLineOracle {
   constructor(private readonly blocks: { barricadeId: string; between: [string, string] }[]) {
     super();
   }
-  override blockingBarricade(fromId: string, _from: Vec2, toId: string): string | null {
+  override blockingBarricade(fromId: string, _from: Vec2, toId: string, _to: Vec2): string | null {
     for (const b of this.blocks) {
       if (b.between[0] === fromId && b.between[1] === toId) return b.barricadeId;
     }

@@ -20,9 +20,9 @@ required for any blocking item.**
 
 | # | Severity | Finding | Fix |
 |---|---|---|---|
-| A1 | **High** | **Character cards have no alpha.** All 8 canon sheets + all turnaround frames are opaque 1024² with baked gradient/dust backgrounds (contract said "plain dark background"; matting was never done). As standing-card billboards they would render as rectangles. | Background-removal pass (e.g. `rembg`) → `_card` alpha variants committed alongside; soft dust edges need a quick eyeball per card. File-op, no regen. |
-| A2 | **High** | **4 building textures lack normal/AO**: `colony-decking`, `hab-block-cladding`, `hab-block-roof`, `hab-block-wall` — precisely the surfaces carrying the 3D hab blocks. Without them, PBR lighting response goes flat on the most-seen meshes. | Derive normal+AO like the other 10 sets (height-from-luminance). File-op. |
-| A3 | Med | `saloon-planking_v1` top-bottom seam (edge delta 14.8 vs interior 4.5; visible value banding in the 2×2 seamcheck). Repeats will band on large floors. | Edge cross-fade/offset heal in-place → `_v2`. File-op; regen only if the heal smears grain. |
+| A1 | ~~High~~ **FIXED 2026-08-26** | **Character cards have no alpha.** All 8 canon sheets + all turnaround frames are opaque 1024² with baked gradient/dust backgrounds (contract said "plain dark background"; matting was never done). As standing-card billboards they would render as rectangles. | Background-removal pass (e.g. `rembg`) → `_card` alpha variants committed alongside; soft dust edges need a quick eyeball per card. File-op, no regen. |
+| A2 | ~~High~~ **FIXED 2026-08-26** | **4 building textures lack normal/AO**: `colony-decking`, `hab-block-cladding`, `hab-block-roof`, `hab-block-wall` — precisely the surfaces carrying the 3D hab blocks. Without them, PBR lighting response goes flat on the most-seen meshes. | Derive normal+AO like the other 10 sets (height-from-luminance). File-op. |
+| A3 | ~~Med~~ **FIXED 2026-08-26** (`_v2`, TB delta 14.8 → 1.1) | `saloon-planking_v1` top-bottom seam (edge delta 14.8 vs interior 4.5; visible value banding in the 2×2 seamcheck). Repeats will band on large floors. | Edge cross-fade/offset heal in-place → `_v2`. File-op; regen only if the heal smears grain. |
 | A4 | Low | `hab-block-wall` and `saloon-planking` carry strong directional banding (corrugation/plank stripes + baked streaks) that will show obvious repetition at the camera's tile density. | Engine-side: 2-variant tiling / 90° rotation mix + detail-noise overlay. No asset change. |
 | A5 | Low | Style outlier: `antenna-mast_v2` (and to a lesser degree `lantern-post_v2`) read cel-shaded/vector against the painterly-matte contract. Visible at prop scale only. | Accept for v1; queue regen behind everything else. |
 | A6 | Low | `homestead-hab-facade_v1` window glow reads furnace-red rather than amber lantern (deep-red hue band). | Engine tint on the emissive mask, or accept; regen last. |
@@ -60,9 +60,13 @@ The reference frame ≈ 80% scene/lighting, 20% asset. Priority order:
 6. **Cards in the light:** standing cards (post-A1 alpha) need to *sit* in the scene — receive
    scene fog/tint, subtle rim/under-glow from nearby lanterns, and a soft blob shadow.
 
-**Asset file-ops (this repo, no credits):** A1 mattes → A2 normal/AO → emissive masks for the
-3 hab facades + window textures → A3 seam heal. All derivable locally; log each in
-`asset-log.csv` as DERIVED rows per the owner's naming directive.
+**Asset file-ops — ALL EXECUTED 2026-08-26** (logged as DERIVED rows in `asset-log.csv`):
+A1 → 33 `*-card_*` alpha cutouts (rembg u2net; hard mattes verified by composite; per-card
+eyeball at bench time still recommended — shambler card keeps its painted bottom-fade).
+A2 → normal+AO for the 4 hab/decking textures, matching existing sets' conventions.
+A3 → `saloon-planking_v2` full set, TB seam delta 14.8 → 1.1.
+Plus `_emissive.png` window masks for the 3 hab facades (GlowLayer input; verified clean pane
+isolation).
 
 **Comfy regen queue (credits; only if the bench says so):** A5 mast/lantern-post repaint,
 A6 homestead facade warmth, any tile the anti-tiling tricks can't save. Nothing here blocks
