@@ -86,7 +86,7 @@ Combat feel is modeled on League of Legends (`[decided]` DEC-016): cooldown-gate
 
 ## 7. Heroes & combat
 
-- **R-30** `[decided]` DEC-016/DEC-017 — LoL-modeled combat; controls: **WASD move (W is movement only), hero faces mouse cursor, SPACE = basic attack toward cursor, Q and E = abilities**. Mouse buttons stay free for UI. LoL contributes kit structure, cooldowns, and skillshots — not click-to-move.
+- **R-30** `[decided]` DEC-016/DEC-017 — LoL-modeled combat; controls: **WASD move (W is movement only), hero faces mouse cursor, SPACE = basic attack toward cursor, Q and E = abilities**. Mouse buttons stay free for UI. LoL contributes kit structure, cooldowns, and skillshots — not click-to-move. **Gameplay is planar**: sim space is a flat 2D ground plane (fixture positions are `[x, y]`), and all movement, targeting, ranges, and pathing resolve in that plane; building height, stacked blocks, and the cavern dome are presentation-only (DEC-026) — no jumping, elevation, or multi-level paths.
 - **R-31** `[decided]` DEC-001/DEC-008/DEC-009 — Three classes, duplicates allowed in a lobby:
 
 | Class | HP | Basic (SPACE) | Q | E | Passive |

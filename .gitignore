@@ -4,3 +4,8 @@ dist/
 *.local
 test-results/
 playwright-report/
+
+# playwright
+test-results/
+playwright-report/
+public/art/

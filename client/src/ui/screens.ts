@@ -498,7 +498,7 @@ export class UIController {
     });
     escPanel.appendChild(leaveBtn);
     this.escMenu.appendChild(escPanel);
-    s.appendChild(this.escMenu);
+    this.root.appendChild(this.escMenu); // overlays any in-match screen (R-55)
 
     this.screens.set('combat', s);
     this.root.appendChild(s);
