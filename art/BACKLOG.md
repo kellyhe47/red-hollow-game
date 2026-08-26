@@ -23,7 +23,15 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       `detail-noise_v1_512` tileable FFT maps for A4 anti-tiling overlay mixing.
       DONE 2026-08-26.
 
+- [x] **Agent needs #2-#5 (local parts)** → ability-cast sprites (lasso/whirl/stampede/deadeye/
+      bulwark) + wave-cleared stamp; shelter-presence silhouette emissives (facades + strip);
+      breach-mouth_v1 tunnel card composited from committed textures. DONE 2026-08-26.
+
 ## Queued (Comfy generation — costs credits, run through the existing pipeline contracts)
+- [ ] **Huddled-civilian door cards** (agent needs #2, painted part): 2-3 small civilian-group
+      cards per shelter doorway. Suits the characters-pipeline framing; hand to the placeables
+      agent after its 8 keepers, or a characters-pipeline revival.
+- [ ] **Breach-mouth repaint** (needs #3): only if T-27 snapshots say the v1 composite reads weak.
 - [ ] **Placeable world art** — HANDED OFF to a dedicated Comfy agent 2026-08-26; brief =
       `docs/comfy-prompts/05-placeables-agent.md` (8 keepers -> art/placeables/, then prop
       conditioning + log + tick here). Icons exist; world reps are placeholder primitives today.

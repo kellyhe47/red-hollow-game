@@ -14,7 +14,7 @@ from PIL import Image, ImageFilter
 PROPS = os.path.join(os.path.dirname(__file__), "..", "props")
 
 # ground-standing props get a feet baseline; facades are wall-mounted (no baseline)
-GROUND = {"antenna-mast_v2_1024", "barrel-cluster_v1_1024", "cactus-pot_v1_1024",
+GROUND = {"antenna-mast_v2_1024", "breach-mouth_v1_1024", "barrel-cluster_v1_1024", "cactus-pot_v1_1024",
           "lantern-post_v2_1024", "water-tower_v1_1024", "saloon-sign_v1_1024"}
 FACADES = {"saloon-hab-facade_v2_1024", "chapel-hab-facade_v1_1024",
            "homestead-hab-facade_v1_1024"}

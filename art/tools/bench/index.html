@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>Red Hollow — lighting bench</title>
+<title>Red Hollow — lighting bench v2</title>
 <style>html,body{margin:0;padding:0;overflow:hidden;background:#0a0503}#c{width:100vw;height:100vh;display:block}</style>
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
 </head>
@@ -11,21 +11,18 @@
 <script>
 const A = p => `/art/${p}`;
 const canvas = document.getElementById('c');
-const engine = new BABYLON.Engine(canvas, true);
+const engine = new BABYLON.Engine(canvas, true, {preserveDrawingBuffer:true});
 const scene = new BABYLON.Scene(engine);
 scene.clearColor = new BABYLON.Color4(0.03, 0.015, 0.008, 1);
 scene.ambientColor = new BABYLON.Color3(0.05, 0.025, 0.012);
-
-// Lantern Deep fog
 scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
 scene.fogDensity = 0.0085;
 scene.fogColor = new BABYLON.Color3(0.13, 0.06, 0.03);
 
-// Tilted isometric camera (~65 deg down)
 const cam = new BABYLON.ArcRotateCamera('cam', -Math.PI/2.15, 0.88, 26, new BABYLON.Vector3(0.5, 1.2, -1), scene);
 cam.attachControl(canvas, true);
+const ELEV = Math.PI/2 - cam.beta;   // camera elevation above horizon
 
-// near-black warm ambient so PBR ambient (AO) has something to modulate
 const hemi = new BABYLON.HemisphericLight('h', new BABYLON.Vector3(0,1,0), scene);
 hemi.intensity = 0.6; hemi.diffuse = new BABYLON.Color3(1.0, 0.55, 0.3);
 hemi.groundColor = new BABYLON.Color3(0.25, 0.1, 0.05);
@@ -40,45 +37,56 @@ function pbr(name, albedo, normal, ao, u, v){
   return m;
 }
 
-// Ground: street-dirt v2 blended feel via two large planes (main + border ring visual)
-const ground = BABYLON.MeshBuilder.CreateGround('g', {width:90, height:90, subdivisions:2}, scene);
+// ---- ground + macro anti-tiling overlay + dome ----
+const ground = BABYLON.MeshBuilder.CreateGround('g', {width:90, height:90}, scene);
 ground.material = pbr('gm','textures/street-dirt_v2_1024.png','textures/street-dirt_v2_normal.png','textures/street-dirt_v2_ao.png', 10, 10);
-
-// Cavern dome = the sky
+const macro = BABYLON.MeshBuilder.CreateGround('macro', {width:90, height:90}, scene);
+macro.position.y = 0.015;
+const mm = new BABYLON.StandardMaterial('mm', scene);
+mm.emissiveTexture = new BABYLON.Texture(A('textures/macro-variation_v1_1024.png'), scene);
+mm.emissiveTexture.uScale = 3; mm.emissiveTexture.vScale = 3;
+mm.disableLighting = true; mm.alpha = 0.999;
+mm.alphaMode = BABYLON.Constants.ALPHA_MULTIPLY;
+macro.material = mm;
 const dome = BABYLON.MeshBuilder.CreateSphere('dome', {diameter:220, sideOrientation: BABYLON.Mesh.BACKSIDE, segments:16}, scene);
-const dm = pbr('dm','textures/sandstone-wall_v1_1024.png','textures/sandstone-wall_v1_normal.png','textures/sandstone-wall_v1_ao.png', 10, 6);
-dome.material = dm;
+dome.material = pbr('dm','textures/sandstone-wall_v1_1024.png','textures/sandstone-wall_v1_normal.png','textures/sandstone-wall_v1_ao.png', 10, 6);
 
-// Hab block material (walls + roof via multi-material box faces kept simple: one box per part)
+// ---- background hab blocks with window strips ----
 const wallMat = pbr('wall','textures/hab-block-wall_v1_1024.png','textures/hab-block-wall_v1_normal.png','textures/hab-block-wall_v1_ao.png',1,1);
-const roofMat = pbr('roof','textures/hab-block-roof_v1_1024.png','textures/hab-block-roof_v1_normal.png','textures/hab-block-roof_v1_ao.png',1,1);
 const cladMat = pbr('clad','textures/hab-block-cladding_v1_1024.png','textures/hab-block-cladding_v1_normal.png','textures/hab-block-cladding_v1_ao.png',1,1);
-
-function habBlock(x,z,w,h,d,mat){
-  const b = BABYLON.MeshBuilder.CreateBox('hb',{width:w,height:h,depth:d},scene);
-  b.position.set(x,h/2,z);
-  const m2 = mat.clone('hbm');
-  const us=Math.max(1,w/4), vs=Math.max(1,h/4);
-  if(m2.albedoTexture){m2.albedoTexture=m2.albedoTexture.clone(); m2.albedoTexture.uScale=us; m2.albedoTexture.vScale=vs;}
-  if(m2.bumpTexture){m2.bumpTexture=m2.bumpTexture.clone(); m2.bumpTexture.uScale=us; m2.bumpTexture.vScale=vs;}
-  if(m2.ambientTexture){m2.ambientTexture=m2.ambientTexture.clone(); m2.ambientTexture.uScale=us; m2.ambientTexture.vScale=vs;}
-  b.material = m2;
-  const r = BABYLON.MeshBuilder.CreateBox('rf',{width:w*1.02,height:0.18,depth:d*1.02},scene);
-  r.position.set(x,h+0.09,z); r.material = roofMat;
-  return b;
+const roofMat = pbr('roof','textures/hab-block-roof_v1_1024.png','textures/hab-block-roof_v1_normal.png','textures/hab-block-roof_v1_ao.png',1,1);
+function stripMat(uOff, glow){
+  const m = new BABYLON.StandardMaterial('sm', scene);
+  const t = new BABYLON.Texture(A('textures/window-strip_v1_1024x256.png'), scene);
+  const e = new BABYLON.Texture(A('textures/window-strip_v1_emissive_inhabited.png'), scene);
+  t.uOffset = e.uOffset = uOff;
+  m.diffuseTexture = t; m.emissiveTexture = e;
+  m.emissiveColor = new BABYLON.Color3(1.0, 0.6, 0.25).scale(glow);
+  m.specularColor = BABYLON.Color3.Black();
+  return m;
 }
-// background settlement clusters (deterministic pseudo-random)
 let s=42; const rnd=()=> (s=(s*16807)%2147483647)/2147483647;
 for(let i=0;i<46;i++){
   const ang = rnd()*Math.PI*2, rad = 26+rnd()*16;
   const x = Math.cos(ang)*rad, z = Math.sin(ang)*rad*0.85;
-  habBlock(x, z, 2.2+rnd()*3.4, 1.6+rnd()*4.2, 2.2+rnd()*3.2, rnd()<0.5?wallMat:cladMat);
+  const w = 2.2+rnd()*3.4, h = 1.6+rnd()*4.2, d = 2.2+rnd()*3.2;
+  const mat = rnd()<0.5?wallMat:cladMat;
+  const m2 = mat.clone('hbm');
+  const us=Math.max(1,w/4), vs=Math.max(1,h/4);
+  ['albedoTexture','bumpTexture','ambientTexture'].forEach(k=>{ if(m2[k]){m2[k]=m2[k].clone(); m2[k].uScale=us; m2[k].vScale=vs;} });
+  const b = BABYLON.MeshBuilder.CreateBox('hb',{width:w,height:h,depth:d},scene);
+  b.position.set(x,h/2,z); b.material = m2;
+  const r = BABYLON.MeshBuilder.CreateBox('rf',{width:w*1.02,height:0.18,depth:d*1.02},scene);
+  r.position.set(x,h+0.09,z); r.material = roofMat;
+  // window strip on the inward face
+  const toC = Math.atan2(-x, -z);
+  const sp = BABYLON.MeshBuilder.CreatePlane('ws',{width:w*0.96,height:Math.min(1.1,h*0.5)},scene);
+  sp.position.set(x + Math.sin(toC)*(d/2+0.03), Math.min(h*0.55,h-0.6)+0.4, z + Math.cos(toC)*(d/2+0.03));
+  sp.rotation.y = toC + Math.PI;
+  sp.material = stripMat(rnd(), 0.55+rnd()*0.5);
 }
-// mid-ground stacks
-habBlock(-17, 9, 5, 3.2, 4, wallMat); habBlock(-16, 7.4, 3.4, 5.4, 3, cladMat);
-habBlock(17, -6, 4.4, 2.8, 4.4, cladMat); habBlock(18, -4.6, 3, 5, 3, wallMat);
 
-// Facade card helper: plane w/ alpha albedo + emissive window mask
+// ---- shelter facades (inhabited emissives) on building bodies ----
 function facade(file, emis, x, z, size, ry){
   const p = BABYLON.MeshBuilder.CreatePlane('f',{size:size},scene);
   p.position.set(x, size/2, z); p.rotation.y = ry;
@@ -87,71 +95,136 @@ function facade(file, emis, x, z, size, ry){
   t.hasAlpha = true;
   m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true;
   m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST; m.alphaCutOff = 0.35;
+  m.bumpTexture = new BABYLON.Texture(A('props/'+file.replace('.png','_normal.png')), scene);
   m.emissiveTexture = new BABYLON.Texture(A('props/'+emis), scene);
   m.emissiveColor = new BABYLON.Color3(1.0, 0.52, 0.18);
   m.emissiveIntensity = 0.85;
   m.metallic=0; m.roughness=0.9; m.backFaceCulling=false;
   p.material = m;
-  // building body behind the facade so it reads as a structure, not a panel
   const bodyD = size*0.7;
   const body = BABYLON.MeshBuilder.CreateBox('fb',{width:size*0.96,height:size*0.82,depth:bodyD},scene);
   body.position.set(x - Math.sin(ry)*(bodyD/2+0.1), size*0.41, z - Math.cos(ry)*(bodyD/2+0.1));
   body.rotation.y = ry; body.material = wallMat;
   const cap = BABYLON.MeshBuilder.CreateBox('fc',{width:size*0.98,height:0.2,depth:bodyD},scene);
   cap.position.copyFrom(body.position); cap.position.y = size*0.82+0.1; cap.rotation.y = ry; cap.material = roofMat;
+}
+facade('saloon-hab-facade_v2_1024.png','saloon-hab-facade_v2_emissive_inhabited.png', -7, -6, 9, 0.25);
+facade('chapel-hab-facade_v1_1024.png','chapel-hab-facade_v1_emissive_inhabited.png', 9, -8, 8, -0.3);
+facade('homestead-hab-facade_v1_1024.png','homestead-hab-facade_v1_emissive_inhabited.png', 2, 10, 8, Math.PI+0.2);
+
+// ---- flat additive sprite helper ----
+function addSprite(path, size, pos, opts={}){
+  const p = BABYLON.MeshBuilder.CreatePlane('fx',{width:size*(opts.aspect||1),height:size},scene);
+  p.position.copyFrom(pos);
+  if(opts.flat){ p.rotation.x = Math.PI/2; p.rotation.y = opts.yaw||0; }
+  else p.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+  const m = new BABYLON.StandardMaterial('fxm',scene);
+  const t = new BABYLON.Texture(A(path), scene); t.hasAlpha = true;
+  m.emissiveTexture = t; m.opacityTexture = t;
+  m.disableLighting = true; m.alphaMode = BABYLON.Constants.ALPHA_ADD;
+  m.emissiveColor = new BABYLON.Color3(1,1,1).scale(opts.gain||1);
+  p.material = m;
   return p;
 }
-facade('saloon-hab-facade_v2_1024.png','saloon-hab-facade_v2_emissive.png', -7, -6, 9, 0.25);
-facade('chapel-hab-facade_v1_1024.png','chapel-hab-facade_v1_emissive.png', 9, -8, 8, -0.3);
-facade('homestead-hab-facade_v1_1024.png','homestead-hab-facade_v1_emissive.png', 2, 10, 8, Math.PI+0.2);
 
-// Alpha-billboard helper for props/characters
-function card(path, x, z, h, billboard){
+// ---- lanterns: engine primitives + glow-soft halo + point light ----
+function lantern(x,z){
+  const post = BABYLON.MeshBuilder.CreateCylinder('lp',{height:3.0,diameter:0.14},scene);
+  post.position.set(x,1.5,z);
+  const pm = new BABYLON.PBRMaterial('lpm',scene); pm.albedoColor = new BABYLON.Color3(0.08,0.05,0.03);
+  pm.metallic=0.4; pm.roughness=0.6; post.material = pm;
+  const bulb = BABYLON.MeshBuilder.CreateBox('lb',{width:0.34,height:0.44,depth:0.34},scene);
+  bulb.position.set(x,3.15,z);
+  const bm = new BABYLON.StandardMaterial('lbm',scene);
+  bm.emissiveColor = new BABYLON.Color3(1.0,0.72,0.32); bm.disableLighting = true;
+  bulb.material = bm;
+  addSprite('vfx/glow-soft_v1_256.png', 2.0, new BABYLON.Vector3(x,3.15,z), {gain:0.9});
+  const l = new BABYLON.PointLight('ll', new BABYLON.Vector3(x,3.1,z), scene);
+  l.diffuse = new BABYLON.Color3(1.0,0.55,0.22); l.intensity = 55; l.range = 20;
+}
+lantern(-4.5,-2.5); lantern(5.5,1.5); lantern(-1,6.5); lantern(11,-5);
+
+// ---- characters: conditioned cards (feet pivot, back-tilt, normal-mapped) ----
+let manifest = null;
+function ccard(char, view, x, z, h){
+  const mf = manifest[char][view] || manifest[char][view.replace('_mirror','')];
+  const feetFrac = mf.feet_y / 1023;
+  const camP = cam.position;
+  const yaw = Math.atan2(camP.x - x, camP.z - z);
+  const root = new BABYLON.TransformNode('cr', scene);
+  root.position.set(x, 0, z); root.rotation.y = yaw;
+  const tilt = new BABYLON.TransformNode('ct', scene);
+  tilt.parent = root; tilt.rotation.x = -ELEV * 0.85;   // paper-doll back-tilt about the feet
   const p = BABYLON.MeshBuilder.CreatePlane('cd',{size:h},scene);
-  p.position.set(x, h/2 - h*0.02, z);
-  if(billboard) p.billboardMode = BABYLON.Mesh.BILLBOARDMODE_Y;
+  p.parent = tilt;
+  p.position.y = h/2 - (1 - feetFrac) * h;
   const m = new BABYLON.PBRMaterial('cdm',scene);
-  const t = new BABYLON.Texture(A(path), scene);
+  const t = new BABYLON.Texture(A(`characters/cards/${char}/${view}.png`), scene);
   t.hasAlpha = true;
   m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true;
-  m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST; m.alphaCutOff = 0.35;
+  m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST;
+  m.alphaCutOff = char === 'shambler' ? 0.08 : 0.35;
+  m.bumpTexture = new BABYLON.Texture(A(`characters/cards/${char}/${view}_normal.png`), scene);
   m.metallic=0; m.roughness=1; m.backFaceCulling=false;
-  m.emissiveColor = BABYLON.Color3.Black(); // cards are lit by scene lights, never glow
+  m.emissiveColor = BABYLON.Color3.Black();
   p.material = m;
-  // blob shadow
-  const sh = BABYLON.MeshBuilder.CreateDisc('sh',{radius:h*0.18},scene);
+  const sh = BABYLON.MeshBuilder.CreateDisc('sh',{radius:h*0.2},scene);
   sh.rotation.x = Math.PI/2; sh.position.set(x, 0.02, z);
   const sm = new BABYLON.StandardMaterial('shm',scene);
   sm.diffuseColor = BABYLON.Color3.Black(); sm.specularColor = BABYLON.Color3.Black();
   sm.alpha = 0.45; sh.material = sm;
-  return p;
+  // hero lantern line: small amber light at hand height
+  if(char==='gunslinger'||char==='rancher'){
+    const hl = new BABYLON.PointLight('hl', new BABYLON.Vector3(x, 1.2, z), scene);
+    hl.diffuse = new BABYLON.Color3(1.0,0.6,0.25); hl.intensity = 10; hl.range = 8;
+  }
 }
 
-// lantern posts + real point lights
-function lantern(x,z){
-  card('props/lantern-post_v2_1024.png', x, z, 4.4, false);
-  const l = new BABYLON.PointLight('lp', new BABYLON.Vector3(x, 3.1, z-0.15), scene);
-  l.diffuse = new BABYLON.Color3(1.0, 0.55, 0.22); l.intensity = 55; l.range = 20;
-  const glow = BABYLON.MeshBuilder.CreatePlane('gl',{size:1.1},scene);
-  glow.scaling.setAll(0.45); glow.position.set(x, 3.05, z-0.2); glow.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
-  const gm2 = new BABYLON.StandardMaterial('glm',scene);
-  gm2.emissiveColor = new BABYLON.Color3(1.0,0.62,0.25); gm2.disableLighting = true; gm2.alpha=0.9;
-  glow.material = gm2;
-}
-lantern(-4.5, -2.5); lantern(5.5, 1.5); lantern(-1, 6.5); lantern(11, -5);
+fetch('/art/characters/cards/manifest.json').then(r=>r.json()).then(mf=>{
+  manifest = mf;
+  ccard('gunslinger','front', -1.5, -0.5, 2.5);        // facing camera, firing east
+  ccard('rancher','back', 1.4, 2.2, 2.5);              // walking away north
+  ccard('shambler','threequarter', 6.5, -3.5, 2.6);
+  ccard('shambler','front', 8.2, -2.2, 2.6);
+  ccard('spitter','threequarter', 10.5, 2.5, 2.6);
+  ccard('bull-behemoth','threequarter', 13, -8.5, 4.2);
+  // combat VFX: muzzle flash + tracer toward the shamblers, acid glob incoming, lasso landed
+  addSprite('vfx/muzzle-flash_v1_256.png', 1.1, new BABYLON.Vector3(-0.7,1.35,-0.8), {gain:1.4});
+  const tr = addSprite('vfx/tracer-round_v1_256.png', 0.5, new BABYLON.Vector3(2.6,1.3,-1.8), {gain:1.2, aspect:6});
+  tr.billboardMode = BABYLON.Mesh.BILLBOARDMODE_NONE;
+  tr.rotation.y = Math.atan2(6.5-(-1.5), -3.5-(-0.5)) + Math.PI/2; tr.rotation.x = ELEV*0.3;
+  addSprite('vfx/acid-glob_v1_256.png', 0.7, new BABYLON.Vector3(8.6,2.2,1.6), {gain:1.2});
+  addSprite('vfx/lasso-arc_v1_256.png', 1.6, new BABYLON.Vector3(6.5,0.06,-3.5), {flat:true, gain:0.9});
+  window._benchReady = true;
+});
 
-// characters: heroes + monsters as Y-billboard standing cards
-card('characters/gunslinger-card_v1.png', -1.5, -0.5, 2.5, true);
-card('characters/rancher-card_v1_front.png', 1.4, 0.8, 2.5, true);
-card('characters/shambler-card_v1.png', 6.5, -3.5, 2.6, true);
-card('characters/shambler-card_v1_threequarter.png', 8.2, -2.2, 2.6, true);
-card('characters/bull-behemoth-card_v1_threequarter.png', 12, -8.5, 4.2, true);
-// props
-card('props/barrel-cluster_v1_1024.png', -3.8, 3.2, 2.0, true);
-card('props/water-tower_v1_1024.png', -18, -12, 9, false);
-card('props/antenna-mast_v2_1024.png', 20, 8, 8, false);
+// ---- breach mouth at the map edge + entry warning ----
+(function(){
+  const p = BABYLON.MeshBuilder.CreatePlane('bm',{size:12},scene);
+  p.position.set(-16.5, 4.3, -24); p.rotation.y = 0.35;
+  const m = new BABYLON.PBRMaterial('bmm',scene);
+  const t = new BABYLON.Texture(A('props/breach-mouth_v1_1024.png'), scene);
+  t.hasAlpha = true;
+  m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true;
+  m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST; m.alphaCutOff = 0.35;
+  m.bumpTexture = new BABYLON.Texture(A('props/breach-mouth_v1_1024_normal.png'), scene);
+  m.metallic=0; m.roughness=0.95; m.backFaceCulling=false;
+  p.material = m;
+  addSprite('ui/world/entry-warning_v1_256.png', 5.5, new BABYLON.Vector3(-14.5,0.05,-20.5), {flat:true, gain:1.1});
+})();
 
-// landmark: illuminated lift shaft in the distance
+// ---- planning UI: ghost turret + rings ----
+(function(){
+  const ghost = BABYLON.MeshBuilder.CreateCylinder('gt',{height:1.1,diameterTop:0.4,diameterBottom:0.8},scene);
+  ghost.position.set(-5.5,0.55,4.5);
+  const gm = new BABYLON.StandardMaterial('gtm',scene);
+  gm.diffuseColor = new BABYLON.Color3(1,0.7,0.3); gm.alpha=0.35; ghost.material = gm;
+  addSprite('ui/world/ghost-valid_v1_256.png', 2.2, new BABYLON.Vector3(-5.5,0.05,4.5), {flat:true, gain:1.0});
+  addSprite('ui/world/range-ring_v1_512.png', 16, new BABYLON.Vector3(-5.5,0.04,4.5), {flat:true, gain:0.55});
+  addSprite('ui/world/ghost-invalid_v1_256.png', 2.2, new BABYLON.Vector3(-8.5,0.05,-4.6), {flat:true, gain:1.0});
+})();
+
+// ---- landmark shaft ----
 const shaft = BABYLON.MeshBuilder.CreateBox('shaft',{width:1.6,height:34,depth:1.6},scene);
 shaft.position.set(4,17,-38);
 const shm2 = new BABYLON.StandardMaterial('shaftM',scene);
@@ -160,20 +233,19 @@ shaft.material = shm2;
 const shaftL = new BABYLON.PointLight('shaftL', new BABYLON.Vector3(4,10,-36), scene);
 shaftL.diffuse = new BABYLON.Color3(1.0,0.6,0.3); shaftL.intensity=140; shaftL.range=60;
 
-// glow + bloom + grade
+// ---- glow + post ----
 const glowLayer = new BABYLON.GlowLayer('glow', scene, {blurKernelSize: 64});
-scene.meshes.forEach(m=>{ if(m.name==='cd'||m.name==='sh') glowLayer.addExcludedMesh(m); });
 glowLayer.intensity = 0.55;
+scene.meshes.forEach(m=>{ if(m.name==='cd'||m.name==='sh') glowLayer.addExcludedMesh(m); });
+scene.onNewMeshAddedObservable.add(m=>{ if(m.name==='cd'||m.name==='sh') glowLayer.addExcludedMesh(m); });
 const pipe = new BABYLON.DefaultRenderingPipeline('drp', true, scene, [cam]);
 pipe.bloomEnabled = true; pipe.bloomThreshold = 0.75; pipe.bloomWeight = 0.35; pipe.bloomKernel = 64;
 pipe.imageProcessing.contrast = 1.32; pipe.imageProcessing.exposure = 1.9;
 pipe.imageProcessing.vignetteEnabled = true; pipe.imageProcessing.vignetteWeight = 2.2;
-pipe.imageProcessing.colorCurvesEnabled = true;
 pipe.grainEnabled = true; pipe.grain.intensity = 8; pipe.grain.animated = true;
 
 engine.runRenderLoop(()=>scene.render());
 addEventListener('resize', ()=>engine.resize());
-window._benchReady = true;
 </script>
 </body>
 </html>

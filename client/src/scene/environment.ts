@@ -83,6 +83,8 @@ export interface EnvironmentHandles {
   camera: ArcRotateCamera;
   tunnelMarkers: Map<string, Mesh>;
   hotspotBlocks: Map<string, Mesh[]>;
+  /** R-12 lost-shelter smoke-ring decals, keyed by hotspot id. */
+  lostMarkers: Map<string, Mesh>;
   glow: GlowLayer;
 }
 
@@ -168,6 +170,28 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     breakup.isPickable = false;
   }
 
+  // Macro-variation multiply overlay: broad blotches kill checkerboard tiling
+  // on the big floor (AUDIT A4; FFT-periodic map from the asset track).
+  if (!opts.lite) {
+    const macro = MeshBuilder.CreateGround('ground_macro', { width: hx * 2 + 10, height: hz * 2 + 10 }, scene);
+    macro.position.y = 0.025;
+    const macroMat = new StandardMaterial('mat_ground_macro', scene);
+    const macroTex = tryTexture(scene, '/art/textures/macro-variation_v1_1024.png');
+    if (macroTex) {
+      macroTex.uScale = 2.2;
+      macroTex.vScale = 2.2;
+      macroMat.diffuseTexture = macroTex;
+      macroMat.emissiveTexture = macroTex;
+    }
+    macroMat.diffuseColor = Color3.Black();
+    macroMat.emissiveColor = Color3.White();
+    macroMat.disableLighting = true;
+    macroMat.alphaMode = 4; // ALPHA_MULTIPLY: darkens by blotch value
+    macroMat.alpha = 0.9999; // force the blend path
+    macro.material = macroMat;
+    macro.isPickable = false;
+  }
+
   // Street-dirt approach paths from each tunnel toward the spawn (variety #5).
   const pathMat = surfaceMaterial(scene, 'mat_path', '/art/textures/street-dirt_v2', '#54331c', 1.6, 6);
   for (const tunnel of COLONY_MAP.entryTunnels) {
@@ -206,10 +230,26 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   const roofMat = surfaceMaterial(scene, 'mat_hab_roof', '/art/textures/hab-block-roof_v1', '#3c2c1e');
   const deckMat = surfaceMaterial(scene, 'mat_deck', '/art/textures/colony-decking_v1', '#54402c', 3, 3);
 
-  // Window-strip material for background blocks: amber emissive through glow.
-  const windowStripMat = new StandardMaterial('mat_window_strip', scene);
-  windowStripMat.emissiveColor = hex(PALETTE.lanternAmber).scale(0.85);
-  windowStripMat.diffuseColor = Color3.Black();
+  // Window-strip band (art/textures/window-strip_v1): albedo + emissive mask
+  // through the glow layer; 4 uOffset variants so windows don't visibly repeat.
+  const windowStripMats: StandardMaterial[] = [];
+  for (let v = 0; v < 4; v++) {
+    const m = new StandardMaterial(`mat_window_strip_${v}`, scene);
+    const albedo = tryTexture(scene, '/art/textures/window-strip_v1_1024x256.png');
+    const mask = tryTexture(scene, '/art/textures/window-strip_v1_emissive_inhabited.png') ?? tryTexture(scene, '/art/textures/window-strip_v1_emissive.png');
+    if (albedo) {
+      albedo.uOffset = v * 0.23;
+      m.diffuseTexture = albedo;
+    }
+    if (mask) {
+      mask.uOffset = v * 0.23;
+      m.emissiveTexture = mask;
+    }
+    m.diffuseColor = hex('#2a1c10');
+    m.emissiveColor = hex(PALETTE.lanternAmber).scale(0.55 + v * 0.12);
+    m.specularColor = Color3.Black();
+    windowStripMats.push(m);
+  }
 
   // Hotspot shelters: stacked Lykos colony blocks + painted facade with the
   // derived window-emissive mask (AUDIT plan #1 — the single biggest step).
@@ -252,7 +292,12 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
       facadeMat.diffuseTexture = albedo;
       facadeMat.useAlphaFromDiffuseTexture = true;
     }
-    const emissive = facadeName ? tryTexture(scene, `/art/props/${facadeName}_emissive.png`) : null;
+    const facadeBump = facadeName ? tryTexture(scene, `/art/props/${facadeName}_1024_normal.png`) : null;
+    if (facadeBump) facadeMat.bumpTexture = facadeBump;
+    const emissive = facadeName
+      ? (tryTexture(scene, `/art/props/${facadeName}_emissive_inhabited.png`) ??
+         tryTexture(scene, `/art/props/${facadeName}_emissive.png`))
+      : null;
     if (emissive) {
       facadeMat.emissiveTexture = emissive;
       facadeMat.emissiveColor = hex(PALETTE.lanternAmber);
@@ -300,13 +345,13 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     inst.isPickable = false;
     // scatter lit window strips on ~40% of blocks
     if (rand() < 0.4) {
-      const strip = MeshBuilder.CreatePlane(`bg_win_${i}`, { width: w * 0.7, height: 0.24 }, scene);
+      const strip = MeshBuilder.CreatePlane(`bg_win_${i}`, { width: w * 0.8, height: 0.34 }, scene);
       const toward = Math.atan2(-x, -z);
       strip.position.set(x, h * (0.35 + rand() * 0.4), z);
       strip.rotation.y = toward + Math.PI;
       strip.position.x += Math.sin(toward) * (w * 0.36 + 0.05) * -1;
       strip.position.z += Math.cos(toward) * (w * 0.36 + 0.05) * -1;
-      strip.material = windowStripMat;
+      strip.material = windowStripMats[i % windowStripMats.length]!;
       strip.isPickable = false;
     }
   }
@@ -342,6 +387,17 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   const bulbMat = new StandardMaterial('mat_bulb', scene);
   bulbMat.emissiveColor = hex(PALETTE.lanternAmber);
   bulbMat.diffuseColor = Color3.Black();
+  const haloMat = new StandardMaterial('mat_lantern_halo', scene);
+  const haloTex = tryTexture(scene, '/art/vfx/glow-soft_v1_256.png');
+  if (haloTex) {
+    haloTex.hasAlpha = true;
+    haloMat.emissiveTexture = haloTex;
+    haloMat.opacityTexture = haloTex;
+  }
+  haloMat.diffuseColor = Color3.Black();
+  haloMat.emissiveColor = hex(PALETTE.lanternAmber);
+  haloMat.disableLighting = true;
+  haloMat.alphaMode = 1; // additive halo (better than a flat plane — asset track)
   lanternPosts.forEach(([x, z], i) => {
     const post = MeshBuilder.CreateCylinder(`post_${i}`, { diameter: 0.16, height: 3.4 }, scene);
     post.position.set(x, 1.7, z);
@@ -349,6 +405,11 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     const bulb = MeshBuilder.CreateSphere(`bulb_${i}`, { diameter: 0.42 }, scene);
     bulb.position.set(x, 3.5, z);
     bulb.material = bulbMat;
+    const halo = MeshBuilder.CreatePlane(`halo_${i}`, { size: 2.6 }, scene);
+    halo.position.set(x, 3.5, z);
+    halo.billboardMode = 7; // BILLBOARDMODE_ALL
+    halo.material = haloMat;
+    halo.isPickable = false;
     const light = new PointLight(`lantern_${i}`, new Vector3(x, 3.6, z), scene);
     light.diffuse = hex(PALETTE.lanternAmber);
     light.intensity = 10;
@@ -360,25 +421,71 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   const mouthMat = new StandardMaterial('mat_mouth', scene);
   mouthMat.diffuseColor = hex('#0a0503');
   mouthMat.specularColor = Color3.Black();
+  // Breach-mouth dressing (asset-track drop #3): stone arch + dark maw card.
+  let breachMat: StandardMaterial | null = null;
+  const breachTex = tryTexture(scene, '/art/props/breach-mouth_v1_512.png');
+  if (breachTex) {
+    breachTex.hasAlpha = true;
+    breachMat = new StandardMaterial('mat_breach', scene);
+    breachMat.diffuseTexture = breachTex;
+    breachMat.useAlphaFromDiffuseTexture = true;
+    breachMat.specularColor = Color3.Black();
+    breachMat.maxSimultaneousLights = 8;
+    const breachBump = tryTexture(scene, '/art/props/breach-mouth_v1_1024_normal.png');
+    if (breachBump) breachMat.bumpTexture = breachBump;
+  }
   for (const tunnel of COLONY_MAP.entryTunnels) {
     const frame = MeshBuilder.CreateBox(`tunnel_${tunnel.id}`, { width: 4.4, depth: 2.2, height: 3.6 }, scene);
     frame.position = toV3(tunnel.pos, 1.8);
     frame.material = wallMat;
-    const mouth = MeshBuilder.CreatePlane(`mouth_${tunnel.id}`, { width: 3.2, height: 2.8 }, scene);
-    mouth.position = toV3(tunnel.pos, 1.5);
-    mouth.lookAt(toV3(COLONY_MAP.teamSpawn, 1.5));
-    mouth.position.addInPlace(mouth.forward.scale(1.2));
-    mouth.material = mouthMat;
+    const mouth = MeshBuilder.CreatePlane(`mouth_${tunnel.id}`, { width: 5.6, height: 4.6 }, scene);
+    mouth.position = toV3(tunnel.pos, 2.1);
+    mouth.lookAt(toV3(COLONY_MAP.teamSpawn, 2.1));
+    mouth.position.addInPlace(mouth.forward.scale(1.25));
+    mouth.material = breachMat ?? mouthMat;
 
-    const ring = MeshBuilder.CreateTorus(`marker_${tunnel.id}`, { diameter: 4.6, thickness: 0.18 }, scene);
-    ring.position = toV3(tunnel.pos, 0.16);
+    // R-63 active-entry pulse: red concentric warning decal (asset track)
+    const ring = MeshBuilder.CreatePlane(`marker_${tunnel.id}`, { size: 6.4 }, scene);
+    ring.rotation.x = Math.PI / 2;
+    ring.position = toV3(tunnel.pos, 0.12);
     const ringMat = new StandardMaterial(`mat_marker_${tunnel.id}`, scene);
-    ringMat.emissiveColor = hex(PALETTE.emberRed);
+    const warnTex = tryTexture(scene, '/art/ui/world/entry-warning_v1_256.png');
+    if (warnTex) {
+      warnTex.hasAlpha = true;
+      ringMat.emissiveTexture = warnTex;
+      ringMat.opacityTexture = warnTex;
+    }
+    ringMat.emissiveColor = hex(PALETTE.emberRed).scale(1.4);
     ringMat.diffuseColor = Color3.Black();
-    ringMat.alpha = 0.0; // invisible until the planning preview pulses it
+    ringMat.disableLighting = true;
+    ringMat.alphaMode = 1; // additive
     ring.material = ringMat;
+    ring.visibility = 0; // invisible until the planning preview pulses it
+    ring.isPickable = false;
     tunnelMarkers.set(tunnel.id, ring);
   }
 
-  return { camera, tunnelMarkers, hotspotBlocks, glow };
+  // R-12 emptied-shelter marking: dark smoke-ring decal, toggled by the shell.
+  const lostMarkers = new Map<string, Mesh>();
+  const lostMat = new StandardMaterial('mat_lost', scene);
+  const lostTex = tryTexture(scene, '/art/ui/world/lost-hotspot_v1_256.png');
+  if (lostTex) {
+    lostTex.hasAlpha = true;
+    lostMat.diffuseTexture = lostTex;
+    lostMat.opacityTexture = lostTex;
+  }
+  lostMat.diffuseColor = Color3.Black();
+  lostMat.emissiveColor = hex('#180c06');
+  lostMat.disableLighting = true;
+  for (const hs of COLONY_MAP.hotspots) {
+    const decal = MeshBuilder.CreatePlane(`lost_${hs.id}`, { size: Math.max(...hs.halfExtents) * 3.4 }, scene);
+    decal.rotation.x = Math.PI / 2;
+    decal.position = toV3(hs.pos, 0.09);
+    decal.material = lostMat;
+    decal.setEnabled(false);
+    decal.isPickable = false;
+    lostMarkers.set(hs.id, decal);
+  }
+
+  return { camera, tunnelMarkers, hotspotBlocks, lostMarkers, glow };
 }

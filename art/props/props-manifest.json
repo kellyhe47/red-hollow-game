@@ -19,6 +19,16 @@
       942
     ]
   },
+  "breach-mouth_v1_1024": {
+    "kind": "ground",
+    "feet_y": 1008,
+    "bbox": [
+      39,
+      306,
+      985,
+      1010
+    ]
+  },
   "cactus-pot_v1_1024": {
     "kind": "ground",
     "feet_y": 955,

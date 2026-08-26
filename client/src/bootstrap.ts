@@ -6,6 +6,7 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -16,6 +17,7 @@ import { MatchViewBinder } from './view/binder.js';
 import { InputController } from './input/input.js';
 import { UIController } from './ui/screens.js';
 import { FeelAudio } from './feel/audio.js';
+import { VfxSystem } from './feel/vfx.js';
 import { SoloAuthority } from './authority/solo.js';
 import type { Authority } from './authority/authority.js';
 
@@ -32,10 +34,13 @@ export class GameShell {
   readonly input: InputController;
   readonly ui: UIController;
   readonly audio = new FeelAudio();
+  readonly vfx: VfxSystem;
 
   authority: Authority | null = null;
   private selectedShopItem: string | null = null;
   private ghost: Mesh | null = null;
+  private rangeRing: Mesh | null = null;
+  private uiWorldTextures = new Map<string, Texture | null>();
   private ghostValid: boolean | null = null;
   private hoveredPlaceableId: string | null = null;
   private interstitialActive = false;
@@ -57,6 +62,7 @@ export class GameShell {
       this.env.glow,
       Math.PI / 2 - this.env.camera.beta, // cards tilt back by the camera pitch
     );
+    this.vfx = new VfxSystem(this.scene);
     this.input = new InputController(this.scene, this.env.camera);
     this.input.attach(canvas);
 
@@ -147,9 +153,26 @@ export class GameShell {
     this.ui.resetToTitle();
   }
 
+  private uiWorldTexture(url: string): Texture | null {
+    if (!this.uiWorldTextures.has(url)) {
+      try {
+        const tex = new Texture(url, this.scene, undefined, undefined, undefined, undefined, () => {
+          this.uiWorldTextures.set(url, null); // missing art: color fallback
+        });
+        tex.hasAlpha = true;
+        this.uiWorldTextures.set(url, tex);
+      } catch {
+        this.uiWorldTextures.set(url, null);
+      }
+    }
+    return this.uiWorldTextures.get(url) ?? null;
+  }
+
   private clearGhost(): void {
     this.ghost?.dispose(false, true);
     this.ghost = null;
+    this.rangeRing?.dispose(false, true);
+    this.rangeRing = null;
     this.ghostValid = null;
   }
 
@@ -199,6 +222,7 @@ export class GameShell {
     this.reactToEvents(events, snap);
 
     this.binder.sync(snap, snap.simElapsed);
+    this.vfx.update(dt);
     this.followCamera(snap, a.playerId, dt);
     this.updateTunnelPulse(snap, a);
     this.updatePlanningPointer(snap, a, edges.click);
@@ -236,14 +260,71 @@ export class GameShell {
           this.clearGhost();
           this.audio.waveStart();
           break;
-        case 'monster_damaged':
+        case 'monster_damaged': {
           this.binder.flash(ev['monster_id'] as string, snap.simElapsed);
           this.audio.hit();
-          this.nudge(ev['monster_id'] as string, snap);
+          const m = snap.monsters.find((mm) => mm.id === ev['monster_id']);
+          const shooter = snap.heroes.find((h) => h.id === ev['by']);
+          if (m) this.vfx.spawn('hit-spark', toV3(m.pos, 1.1), { scale: 0.9, life: 0.22 });
+          if (m && shooter) {
+            this.vfx.tracer(toV3(shooter.pos, 0.9), toV3(m.pos, 0.9));
+            this.vfx.spawn('muzzle-flash', toV3(shooter.pos, 1.2), { scale: 0.8, life: 0.1 });
+          }
           break;
-        case 'hero_damaged':
+        }
+        case 'placeable_triggered': {
+          const pl = snap.placeables.find((p) => p.id === ev['placeable_id']);
+          const pos = pl ? toV3(pl.pos, 0.4) : null;
+          if (pos && (ev['damage'] as number) >= 100) {
+            this.vfx.spawn('explosion-core', pos, { scale: 2.2, life: 0.4, growth: 2.2 });
+            this.vfx.spawn('explosion-ring', pos, { scale: 2.0, life: 0.55, growth: 3.2, flat: true });
+          } else if (pos) {
+            this.vfx.spawn('hit-spark', pos, { scale: 0.8, life: 0.2 });
+          }
+          break;
+        }
+        case 'status_applied': {
+          const target =
+            snap.monsters.find((mm) => mm.id === ev['target_id']) ??
+            snap.heroes.find((h) => h.id === ev['target_id']);
+          if (!target) break;
+          if (ev['status'] === 'lasso_slow') {
+            this.vfx.spawn('lasso-arc', toV3(target.pos, 0.9), { scale: 1.8, life: 0.5, growth: 1.2 });
+            this.vfx.spawn('slow-ring', toV3(target.pos, 0.1), { scale: 1.9, life: 2.8, growth: 1.05, flat: true });
+          } else if (ev['status'] === 'bulwark') {
+            this.vfx.spawn('bulwark-shell', toV3(target.pos, 1.4), { scale: 2.6, life: 2.0, growth: 1.05 });
+          }
+          break;
+        }
+        case 'ability_cast': {
+          const caster = snap.heroes.find((h) => h.id === ev['hero_id']);
+          if (!caster) break;
+          const aim = this.input.cursorGround;
+          const dir = new Vector3(aim[0] - caster.pos[0], 0, aim[1] - caster.pos[1]);
+          dir.normalize();
+          const from = toV3(caster.pos, 0.9);
+          if (ev['ability'] === 'deadeye') {
+            this.vfx.stretched('deadeye-beam', from, from.add(dir.scale(16)), 0.9, 0.28);
+          } else if (ev['ability'] === 'whirl') {
+            this.vfx.spawn('whirl-arc', toV3(caster.pos, 1.0), { scale: 5.2, life: 0.45, growth: 1.4, flat: true });
+          } else if (ev['ability'] === 'stampede') {
+            this.vfx.stretched('stampede-streak', from, from.add(dir.scale(6)), 1.6, 0.35);
+          } else if (ev['ability'] === 'fan_the_hammer') {
+            this.vfx.spawn('muzzle-flash', from.add(new Vector3(0, 0.4, 0)), { scale: 1.4, life: 0.18 });
+          }
+          break;
+        }
+        case 'hero_respawned': {
+          const h = snap.heroes.find((hh) => hh.id === ev['hero_id']);
+          if (h) this.vfx.spawn('respawn-ring', toV3(h.pos, 0.15), { scale: 2.4, life: 0.8, growth: 2.0, flat: true });
+          break;
+        }
+        case 'hero_damaged': {
           this.binder.flash(ev['hero_id'] as string, snap.simElapsed);
+          const h = snap.heroes.find((hh) => hh.id === ev['hero_id']);
+          if (h) this.vfx.spawn('hit-spark', toV3(h.pos, 1.3), { scale: 0.7, life: 0.18 });
           break;
+        }
         case 'placeable_created':
           this.audio.purchase();
           break;
@@ -295,10 +376,14 @@ export class GameShell {
   private updateTunnelPulse(snap: StateSnapshot, a: Authority): void {
     const planning = snap.phase === 'planning' && !this.interstitialActive;
     const active = planning ? new Set(a.upcomingTunnelIds()) : new Set<string>();
-    const pulse = 0.4 + 0.32 * Math.sin(this.wallClock * 5);
+    const pulse = 0.55 + 0.35 * Math.sin(this.wallClock * 5);
     for (const [id, ring] of this.env.tunnelMarkers) {
-      const mat = ring.material as StandardMaterial;
-      mat.alpha = active.has(`tunnel_${id}`) || active.has(id) ? pulse : 0;
+      const on = active.has(`tunnel_${id}`) || active.has(id);
+      ring.visibility = on ? pulse : 0;
+      if (on) {
+        const s2 = 0.9 + 0.12 * Math.sin(this.wallClock * 5);
+        ring.scaling.set(s2, s2, s2);
+      }
     }
     // Lost hotspots go dark (R-12): kill their window glow + lantern.
     for (const hs of snap.hotspots) {
@@ -311,6 +396,7 @@ export class GameShell {
       }
       const light = this.scene.getLightByName(`light_${hs.id}`);
       if (light) light.setEnabled(hs.civilians > 0);
+      this.env.lostMarkers.get(hs.id)?.setEnabled(hs.civilians === 0); // R-12 marking
     }
   }
 
@@ -352,20 +438,59 @@ export class GameShell {
       this.ui.placeSellTip(projected.x, projected.y);
     }
 
-    // ghost
+    // ghost decal + range ring (art/ui/world/, asset-track drop #2)
     if (this.selectedShopItem) {
       if (!this.ghost) {
-        this.ghost = MeshBuilder.CreateCylinder('ghost', { diameter: 1.4, height: 0.8 }, this.scene);
+        this.ghost = MeshBuilder.CreatePlane('ghost', { size: 2.6 }, this.scene);
+        this.ghost.rotation.x = Math.PI / 2;
+        this.ghost.isPickable = false;
         const mat = new StandardMaterial('ghost_mat', this.scene);
-        mat.alpha = 0.55;
+        mat.diffuseColor = Color3.Black();
+        mat.emissiveColor = Color3.White();
+        mat.disableLighting = true;
+        mat.alphaMode = 1; // additive
         this.ghost.material = mat;
+        this.rangeRing = MeshBuilder.CreatePlane('ghost_range', { size: 1 }, this.scene);
+        this.rangeRing.rotation.x = Math.PI / 2;
+        this.rangeRing.isPickable = false;
+        const rmat = new StandardMaterial('ghost_range_mat', this.scene);
+        const rtex = this.uiWorldTexture('/art/ui/world/range-ring_v1_512.png');
+        if (rtex) {
+          rmat.emissiveTexture = rtex;
+          rmat.opacityTexture = rtex;
+        }
+        rmat.diffuseColor = Color3.Black();
+        rmat.emissiveColor = Color3.FromHexString('#c9762f');
+        rmat.disableLighting = true;
+        rmat.alphaMode = 1;
+        this.rangeRing.material = rmat;
       }
-      this.ghost.position = toV3(cursor, 0.4);
+      this.ghost.position = toV3(cursor, 0.08);
       const verdict = validatePlacementZone(cursor, snap.placeables);
       this.ghostValid = verdict.valid;
       const mat = this.ghost.material as StandardMaterial;
-      mat.emissiveColor = verdict.valid ? Color3.FromHexString('#c9762f') : Color3.FromHexString('#c0392b');
-      mat.diffuseColor = mat.emissiveColor;
+      const tex = this.uiWorldTexture(
+        verdict.valid ? '/art/ui/world/ghost-valid_v1_256.png' : '/art/ui/world/ghost-invalid_v1_256.png',
+      );
+      if (tex) {
+        mat.emissiveTexture = tex;
+        mat.opacityTexture = tex;
+        mat.emissiveColor = Color3.White();
+      } else {
+        mat.emissiveColor = verdict.valid ? Color3.FromHexString('#c9762f') : Color3.FromHexString('#c0392b');
+      }
+      // range preview in sim units: turret 8, med station 5, dynamite blast 3
+      const range =
+        this.selectedShopItem === 'turret' ? 8 :
+        this.selectedShopItem === 'med_station' ? 5 :
+        this.selectedShopItem === 'dynamite_trap' ? 3 : 0;
+      if (this.rangeRing) {
+        this.rangeRing.setEnabled(range > 0);
+        if (range > 0) {
+          this.rangeRing.position = toV3(cursor, 0.06);
+          this.rangeRing.scaling.setAll(range * 2);
+        }
+      }
     } else {
       this.clearGhost();
     }

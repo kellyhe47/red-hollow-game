@@ -615,6 +615,7 @@ export class UIController {
 
   updateInterstitial(data: { wave: number; bounty_earned: number; civilians_remaining: number }): void {
     this.interstitialBanner.innerHTML = `
+      <img src="/art/ui/world/wave-cleared-stamp_v1_256.png" alt="" style="width:110px;height:110px;filter:drop-shadow(0 0 18px rgba(255,179,71,.5))" onerror="this.remove()">
       <div class="big">Wave ${data.wave} cleared</div>
       <div class="sub">bounty earned: <b style="color:var(--lantern)">+${data.bounty_earned} scrip</b> · civilians remaining: ${data.civilians_remaining}/20</div>`;
   }
