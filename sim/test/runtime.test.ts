@@ -29,7 +29,11 @@ describe('T-17 wave spawning', () => {
     host.setPlayerReady('p1'); // all ready -> combat -> spawn
     const spec = waveSpec(1);
     const total = Object.values(spec.composition).reduce((a, b) => a + (b ?? 0), 0);
-    expect(sim.state.wave.livingMonsterIds).toHaveLength(total);
+    // staggered release: first batch on the field, remainder queued
+    expect(
+      sim.state.wave.livingMonsterIds.length + sim.state.wave.spawnQueue.length,
+    ).toBe(total);
+    // fresh spawns stand at the wave's active tunnels (before they walk)
     const tunnelPositions = spec.activeTunnels.map((i) => COLONY_MAP.entryTunnels[i]!.pos);
     for (const id of sim.state.wave.livingMonsterIds) {
       const m = sim.state.monsters.get(id)!;
@@ -41,8 +45,13 @@ describe('T-17 wave spawning', () => {
       );
       expect(nearTunnel).toBe(true);
     }
-    const unique = new Set(sim.state.wave.livingMonsterIds);
-    expect(unique.size).toBe(total);
+    // remaining batches release over time until the full composition fielded
+    for (let i = 0; i < 60 * 60 && sim.state.wave.spawnQueue.length > 0; i++) host.step(1 / 60);
+    const fielded = new Set([
+      ...sim.state.wave.livingMonsterIds,
+      ...[...sim.state.monsters.values()].filter((m) => !m.alive).map((m) => m.id),
+    ]);
+    expect(fielded.size).toBe(total);
   });
 
   it('is deterministic: same wave yields identical spawns (R-54)', () => {
@@ -248,7 +257,7 @@ describe('T-10 host loop', () => {
     host.startMatch();
     // dynamite on the north tunnel mouth: wave-1 shamblers spawn onto it
     const buy = host.purchasePlacement({
-      playerId: 'p1', placeableType: 'dynamite_trap', pos: [0, 27], zoneValid: true,
+      playerId: 'p1', placeableType: 'dynamite_trap', pos: [COLONY_MAP.entryTunnels[0]!.pos[0], COLONY_MAP.entryTunnels[0]!.pos[1]], zoneValid: true,
     });
     expect(buy.result).toMatchObject({ accepted: true });
     host.setPlayerReady('p1');
@@ -271,7 +280,8 @@ describe('T-10 host loop', () => {
     const { sim, host } = soloSim();
     host.startMatch();
     host.setPlayerReady('p1');
-    // kill everything through the sim's own settle path
+    // drain the spawn queue, then kill everything through the settle path
+    sim.state.wave.spawnQueue = [];
     for (const id of [...sim.state.wave.livingMonsterIds]) {
       const m = sim.state.monsters.get(id)!;
       m.hp = 0;

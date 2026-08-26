@@ -15,14 +15,14 @@ export interface WaveSpec {
 // behemoths from 5; wave 10 ≈ 30 mixed from all 4 tunnels.
 export const AUTHORED_WAVES: WaveSpec[] = [
   { wave: 1, composition: { shambler: 6 }, activeTunnels: [0] },
-  { wave: 2, composition: { shambler: 6, ravager: 2 }, activeTunnels: [0, 2] },
-  { wave: 3, composition: { shambler: 8, ravager: 3 }, activeTunnels: [1, 3] },
-  { wave: 4, composition: { shambler: 8, ravager: 3, spitter: 2 }, activeTunnels: [0, 1] },
-  { wave: 5, composition: { shambler: 8, ravager: 4, spitter: 2, bull_behemoth: 1 }, activeTunnels: [0, 2, 3] },
-  { wave: 6, composition: { shambler: 10, ravager: 4, spitter: 3, burrower: 1 }, activeTunnels: [1, 2, 3] },
-  { wave: 7, composition: { shambler: 10, ravager: 5, spitter: 3, burrower: 2, bull_behemoth: 1 }, activeTunnels: [0, 1, 2] },
-  { wave: 8, composition: { shambler: 12, ravager: 5, spitter: 4, burrower: 2, bull_behemoth: 1 }, activeTunnels: [0, 1, 3] },
-  { wave: 9, composition: { shambler: 12, ravager: 6, spitter: 4, burrower: 3, bull_behemoth: 2 }, activeTunnels: [0, 1, 2, 3] },
+  { wave: 2, composition: { shambler: 6, ravager: 1 }, activeTunnels: [0, 2] },
+  { wave: 3, composition: { shambler: 7, ravager: 2 }, activeTunnels: [1, 3] },
+  { wave: 4, composition: { shambler: 7, ravager: 2, spitter: 1 }, activeTunnels: [0, 1] },
+  { wave: 5, composition: { shambler: 8, ravager: 3, spitter: 2, bull_behemoth: 1 }, activeTunnels: [0, 2] },
+  { wave: 6, composition: { shambler: 9, ravager: 3, spitter: 2, burrower: 1 }, activeTunnels: [1, 2, 3] },
+  { wave: 7, composition: { shambler: 10, ravager: 4, spitter: 3, burrower: 1, bull_behemoth: 1 }, activeTunnels: [0, 1, 2] },
+  { wave: 8, composition: { shambler: 11, ravager: 4, spitter: 3, burrower: 2, bull_behemoth: 1 }, activeTunnels: [0, 1, 3] },
+  { wave: 9, composition: { shambler: 12, ravager: 5, spitter: 4, burrower: 2, bull_behemoth: 2 }, activeTunnels: [0, 1, 2, 3] },
   { wave: 10, composition: { shambler: 12, ravager: 6, spitter: 5, burrower: 3, bull_behemoth: 4 }, activeTunnels: [0, 1, 2, 3] },
 ];
 

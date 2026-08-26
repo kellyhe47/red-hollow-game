@@ -241,7 +241,7 @@ function lerp2(a: readonly [number, number], b: readonly [number, number], t: nu
 function emptySnapshot(): StateSnapshot {
   return {
     phase: 'lobby', status: 'lobby', simElapsed: 0, planningStartedAt: 0,
-    wave: { number: 0, livingMonsterIds: [], bountyEarnedThisWave: 0 },
+    wave: { number: 0, livingMonsterIds: [], spawnQueue: [], nextSpawnAt: null, bountyEarnedThisWave: 0 },
     team: { scrip: 0, scripSpent: 0 }, killsByPlayer: {},
     heroes: [], monsters: [], hotspots: [], placeables: [], players: [], profiles: [],
   };

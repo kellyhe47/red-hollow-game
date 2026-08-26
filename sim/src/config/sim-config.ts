@@ -9,6 +9,9 @@ export interface SimConfig {
   /** Civilians killed per hotspot hit = ceil(damage / this) (DEC-002). */
   civilianKillDamageDivisor: number;
   monsterAttackIntervalSeconds: number;
+  /** Staggered wave release: monsters enter in batches, not one wall. */
+  spawnBatchSize: number;
+  spawnBatchIntervalSeconds: number;
   heroRegenPerSecond: number;
   heroRegenDelaySeconds: number;
   maxAbilityRank: number;
@@ -26,6 +29,8 @@ export const DEFAULT_CONFIG: SimConfig = {
   respawnDelaySeconds: 10,
   civilianKillDamageDivisor: 10,
   monsterAttackIntervalSeconds: 1,
+  spawnBatchSize: 5,
+  spawnBatchIntervalSeconds: 7,
   heroRegenPerSecond: 2,
   heroRegenDelaySeconds: 5,
   maxAbilityRank: 3,

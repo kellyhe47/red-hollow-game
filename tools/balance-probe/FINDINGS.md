@@ -1,5 +1,25 @@
 # Balance probe findings — shipped numbers, 2026-08-26 (updated after ticket 029)
 
+> **TypeScript port re-measurement (2026-08-26, `probe.ts` — run `npx tsx tools/balance-probe/probe.ts`):**
+> the web sim reproduces the C# table's *ordering* (threat-priority aim is the skill lever;
+> the duo is the comfortable way to play) after two config changes the port surfaced:
+> **staggered spawn batches** (5 monsters per 7s per wave — a single-wall release made every
+> policy collapse by wave 4) and a **larger colony** (tunnel→shelter approaches ~30+ units so
+> heroes at speed 5 have a real intercept window). Measured (combat time only; scripted bots
+> skip the 60s planning phases a human uses):
+>
+> | policy | outcome | wave reached |
+> |---|---|---|
+> | solo, basics only, no purchases | defeat | 4 |
+> | solo, full kit, nearest-monster aim | defeat | 5 |
+> | solo, full kit + THREAT-priority aim | defeat | 7 |
+> | two players, full kit | defeat | 9 |
+>
+> Absolute waves sit ~2-3 below the C# run (its threat-solo cleared 10) — the port's bots
+> chase single targets with no kiting or body-blocking, and DEC-028 removed "victory" anyway:
+> wave reached is the score. With planning phases included a competent duo projects ~20-25
+> minutes to defeat, inside reach of the R-06 25-35 window; human playtest still owed.
+
 > **Provenance note (2026-08-26, DEC-027):** these measurements were taken with the balance probe
 > against the pre-web (C#) implementation of `MatchSim`. Because every rule the probe exercises is
 > fixture-locked (`eval/golden/`) and config numbers are unchanged, the findings remain the balance

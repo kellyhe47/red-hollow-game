@@ -177,6 +177,7 @@ export class MatchHost {
 
     if (st.phase !== 'combat') return;
 
+    this.execute(this.sim.tickSpawnQueue());
     this.execute(this.sim.tickStatusEffects());
 
     // Retarget every step: cheap at wave scale, keeps targets valid (T-02 rules).

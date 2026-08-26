@@ -25,19 +25,22 @@ export interface ColonyMapSpec {
   placeableClearance: number;
 }
 
+// Scaled so tunnel→shelter approaches run ~30+ units: heroes (speed 5) get a
+// real intercept window against walkers (speed 2) — the probe-measured feel
+// (tools/balance-probe/FINDINGS.md). Geometry is playtest config (R-19/R-06).
 export const COLONY_MAP: ColonyMapSpec = {
-  halfExtents: [30, 30],
+  halfExtents: [44, 44],
   teamSpawn: [0, 0],
   hotspots: [
-    { id: 'hs_saloon', displayName: 'Saloon', pos: [-12, 8], civilians: 8, halfExtents: [4, 3] },
-    { id: 'hs_chapel', displayName: 'Chapel', pos: [13, 9], civilians: 6, halfExtents: [3, 3] },
-    { id: 'hs_homestead', displayName: 'Homestead', pos: [2, -14], civilians: 6, halfExtents: [3.5, 3] },
+    { id: 'hs_saloon', displayName: 'Saloon', pos: [-13, 9], civilians: 8, halfExtents: [4, 3] },
+    { id: 'hs_chapel', displayName: 'Chapel', pos: [14, 10], civilians: 6, halfExtents: [3, 3] },
+    { id: 'hs_homestead', displayName: 'Homestead', pos: [2, -15], civilians: 6, halfExtents: [3.5, 3] },
   ],
   entryTunnels: [
-    { id: 'tunnel_n', pos: [0, 27] },
-    { id: 'tunnel_e', pos: [27, -4] },
-    { id: 'tunnel_s', pos: [-6, -27] },
-    { id: 'tunnel_w', pos: [-27, 2] },
+    { id: 'tunnel_n', pos: [0, 41] },
+    { id: 'tunnel_e', pos: [41, -6] },
+    { id: 'tunnel_s', pos: [-9, -41] },
+    { id: 'tunnel_w', pos: [-41, 3] },
   ],
   tunnelMouthRadius: 3,
   placeableClearance: 1.5,

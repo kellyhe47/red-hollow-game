@@ -256,7 +256,8 @@ export class MatchSim {
     rec.emit({ type: 'monster_killed', monster_id: m.id, bounty });
 
     const living = st.wave.livingMonsterIds.length;
-    const waveComplete = living === 0 && st.phase === 'combat';
+    const waveComplete =
+      living === 0 && st.wave.spawnQueue.length === 0 && st.phase === 'combat';
     if (waveComplete) {
       rec.change('match', 'phase', st.phase, 'planning');
       st.phase = 'planning';
@@ -899,7 +900,7 @@ export class MatchSim {
     st.team.scrip = this.config.startingScrip;
     st.team.scripSpent = 0;
     st.killsByPlayer = {};
-    st.wave = { number: 0, livingMonsterIds: [], bountyEarnedThisWave: 0 };
+    st.wave = { number: 0, livingMonsterIds: [], spawnQueue: [], nextSpawnAt: null, bountyEarnedThisWave: 0 };
     st.phase = 'lobby';
     st.status = 'lobby';
     st.simElapsed = 0;
@@ -964,54 +965,94 @@ export class MatchSim {
     return outcome;
   }
 
-  /** Spawn the current wave's monsters at its active entry tunnels (T-17). */
+  private spawnOne(rec: Recorder, type: MonsterType, tunnelIndex: number, idx: number): string {
+    const st = this.state;
+    const tunnel = COLONY_MAP.entryTunnels[tunnelIndex]!;
+    const mSpec = MONSTERS[type];
+    // Deterministic jitter so spawns don't stack (R-54: same wave, same result).
+    const jx = (((idx * 7) % 5) - 2) * 0.9;
+    const jy = (((idx * 3) % 5) - 2) * 0.9;
+    const id = `m${st.nextEntityId++}`;
+    st.monsters.set(id, {
+      id,
+      type,
+      pos: [tunnel.pos[0] + jx, tunnel.pos[1] + jy],
+      hp: mSpec.hp,
+      maxHp: mSpec.hp,
+      alive: true,
+      damage: mSpec.damage,
+      bounty: mSpec.bounty,
+      baseSpeed: mSpec.speed,
+      currentSpeed: mSpec.speed,
+      targetId: null,
+      statusEffects: [],
+      lastAttackAt: null,
+      lastCreditPlayerId: null,
+    });
+    st.wave.livingMonsterIds.push(id);
+    rec.emit({
+      type: 'monster_spawned',
+      monster_id: id,
+      monster_type: type,
+      pos: [tunnel.pos[0] + jx, tunnel.pos[1] + jy],
+      tunnel_id: tunnel.id,
+    });
+    return id;
+  }
+
+  /** Queue the current wave's monsters and release the first batch (T-17).
+   * Remaining batches release over time via tickSpawnQueue — a wave is one
+   * escalating assault, not a single wall (pressure curve, R-06/R-19). */
   spawnWave(): CommandOutcome {
     const rec = new Recorder();
     const st = this.state;
     const spec = waveSpec(st.wave.number);
-    const tunnels = spec.activeTunnels.map((i) => COLONY_MAP.entryTunnels[i]!);
     const order: MonsterType[] = ['shambler', 'ravager', 'spitter', 'burrower', 'bull_behemoth'];
-    const spawned: string[] = [];
+    // Interleave types across tunnels deterministically.
+    st.wave.spawnQueue = [];
     let idx = 0;
     for (const type of order) {
       const count = spec.composition[type] ?? 0;
-      const mSpec = MONSTERS[type];
       for (let k = 0; k < count; k++) {
-        const tunnel = tunnels[idx % tunnels.length]!;
-        // Deterministic jitter so spawns don't stack (R-54: same wave, same result).
-        const jx = (((idx * 7) % 5) - 2) * 0.9;
-        const jy = (((idx * 3) % 5) - 2) * 0.9;
-        const id = `m${st.nextEntityId++}`;
-        st.monsters.set(id, {
-          id,
+        st.wave.spawnQueue.push({
           type,
-          pos: [tunnel.pos[0] + jx, tunnel.pos[1] + jy],
-          hp: mSpec.hp,
-          maxHp: mSpec.hp,
-          alive: true,
-          damage: mSpec.damage,
-          bounty: mSpec.bounty,
-          baseSpeed: mSpec.speed,
-          currentSpeed: mSpec.speed,
-          targetId: null,
-          statusEffects: [],
-          lastAttackAt: null,
-          lastCreditPlayerId: null,
-        });
-        st.wave.livingMonsterIds.push(id);
-        spawned.push(id);
-        rec.emit({
-          type: 'monster_spawned',
-          monster_id: id,
-          monster_type: type,
-          pos: [tunnel.pos[0] + jx, tunnel.pos[1] + jy],
-          tunnel_id: tunnel.id,
+          tunnelIndex: spec.activeTunnels[idx % spec.activeTunnels.length]!,
         });
         idx++;
       }
     }
-    rec.emit({ type: 'wave_spawned', wave: st.wave.number, count: spawned.length });
-    return rec.outcome({ wave: st.wave.number, spawned });
+    const total = st.wave.spawnQueue.length;
+    const spawned = this.releaseSpawnBatch(rec);
+    rec.emit({ type: 'wave_spawned', wave: st.wave.number, count: total });
+    return rec.outcome({ wave: st.wave.number, spawned, queued: st.wave.spawnQueue.length });
+  }
+
+  private releaseSpawnBatch(rec: Recorder): string[] {
+    const st = this.state;
+    const batch = st.wave.spawnQueue.splice(0, this.config.spawnBatchSize);
+    const spawned = batch.map((b, i) =>
+      this.spawnOne(rec, b.type, b.tunnelIndex, st.nextEntityId + i),
+    );
+    st.wave.nextSpawnAt =
+      st.wave.spawnQueue.length > 0
+        ? st.simElapsed + this.config.spawnBatchIntervalSeconds
+        : null;
+    return spawned;
+  }
+
+  /** Host-driven: release the next spawn batch when its time comes. */
+  tickSpawnQueue(): CommandOutcome {
+    const rec = new Recorder();
+    const st = this.state;
+    if (
+      st.phase === 'combat' &&
+      st.wave.spawnQueue.length > 0 &&
+      st.wave.nextSpawnAt !== null &&
+      st.simElapsed >= st.wave.nextSpawnAt
+    ) {
+      this.releaseSpawnBatch(rec);
+    }
+    return rec.outcome({});
   }
 
   /** R-05 partial preview: which tunnels activate for the upcoming wave —

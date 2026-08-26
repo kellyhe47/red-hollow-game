@@ -112,6 +112,11 @@ export interface ProfileState {
 export interface WaveState {
   number: number;
   livingMonsterIds: string[];
+  /** Monsters authored for this wave but not yet on the field (staggered
+   * spawn batches). The wave cannot complete while any remain. */
+  spawnQueue: { type: MonsterType; tunnelIndex: number }[];
+  /** simElapsed at which the next batch releases. */
+  nextSpawnAt: number | null;
   /** Scrip earned during the current/most recent combat phase (S5 interstitial). */
   bountyEarnedThisWave: number;
 }
@@ -159,7 +164,7 @@ export function createMatchState(): MatchState {
     placeables: new Map(),
     players: new Map(),
     profiles: new Map(),
-    wave: { number: 0, livingMonsterIds: [], bountyEarnedThisWave: 0 },
+    wave: { number: 0, livingMonsterIds: [], spawnQueue: [], nextSpawnAt: null, bountyEarnedThisWave: 0 },
     team: { scrip: 0, scripSpent: 0 },
     killsByPlayer: {},
     nextEntityId: 1,
