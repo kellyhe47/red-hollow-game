@@ -356,8 +356,8 @@ export class UIController {
       d.innerHTML = `<img src="${item.icon}" alt=""><div class="cost">${spec.cost}</div><div class="nm">${item.name}</div>`;
       d.addEventListener('click', () => {
         if (d.classList.contains('unaffordable')) return;
-        const already = d.classList.contains('selected');
-        this.cb.selectShopItem(already ? null : item.type);
+        // the shell owns the toggle — re-clicking a selected card deselects
+        this.cb.selectShopItem(item.type);
       });
       this.shopBar.appendChild(d);
     }

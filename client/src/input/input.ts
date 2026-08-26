@@ -34,7 +34,7 @@ export class InputController {
       if (k === 'e') this.eEdge = true;
       if (k === 'l') this.lEdge = true;
       if (k === 'escape') this.escEdge = true;
-      if (k === ' ') e.preventDefault();
+      if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.key.toLowerCase());
@@ -65,10 +65,10 @@ export class InputController {
   moveDir(): [number, number] {
     let x = 0;
     let y = 0;
-    if (this.keys.has('w')) y += 1;
-    if (this.keys.has('s')) y -= 1;
-    if (this.keys.has('a')) x -= 1;
-    if (this.keys.has('d')) x += 1;
+    if (this.keys.has('w') || this.keys.has('arrowup')) y += 1;
+    if (this.keys.has('s') || this.keys.has('arrowdown')) y -= 1;
+    if (this.keys.has('a') || this.keys.has('arrowleft')) x -= 1;
+    if (this.keys.has('d') || this.keys.has('arrowright')) x += 1;
     return [x, y];
   }
 

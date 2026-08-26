@@ -10,7 +10,7 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { validatePlacementZone, type SimEvent, type StateSnapshot } from '@red-hollow/sim';
+import { HEROES, validatePlacementZone, type SimEvent, type StateSnapshot } from '@red-hollow/sim';
 import { buildEnvironment, toV3, type EnvironmentHandles } from './scene/environment.js';
 import { ArtResolver, ChainResolver, PlaceholderResolver } from './art/resolver.js';
 import { MatchViewBinder } from './view/binder.js';
@@ -46,6 +46,10 @@ export class GameShell {
   private interstitialActive = false;
   private lastSnapshot: StateSnapshot | null = null;
   private wallClock = 0;
+  /** Planning-phase camera pan offset (WASD/arrows); reset when combat starts. */
+  private camPan = new Vector3(0, 0, 0);
+  /** Per-hero last observed shot timestamp — detects fired shots for feedback. */
+  private lastShotAt = new Map<string, number | null>();
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -95,7 +99,9 @@ export class GameShell {
       },
       selectShopItem: (type) => {
         this.audio.uiTwang();
-        this.selectedShopItem = type;
+        // toggle here, off shell state — the DOM class lags a frame and made
+        // re-click deselection unreliable (playtest bug)
+        this.selectedShopItem = type !== null && type === this.selectedShopItem ? null : type;
       },
       sell: (id) => this.authority?.sell(id),
       spendSkillPoint: (choice) => {
@@ -217,10 +223,20 @@ export class GameShell {
       a.step(chunk);
       remaining -= chunk;
     }
+    // Planning-phase camera pan (playtest: the map must be movable while
+    // placing): WASD/arrows move the view, since heroes only move in combat.
+    if (prior?.phase === 'planning' && !this.interstitialActive) {
+      const [mx, my] = this.input.moveDir();
+      const PAN_SPEED = 20;
+      this.camPan.x = Math.max(-44, Math.min(44, this.camPan.x + mx * dt * PAN_SPEED));
+      this.camPan.z = Math.max(-44, Math.min(44, this.camPan.z + my * dt * PAN_SPEED));
+    }
+
     const snap = a.snapshot();
     this.lastSnapshot = snap;
     const events = a.drainEvents();
     this.reactToEvents(events, snap);
+    this.shotFeedback(events, snap, a.playerId);
 
     this.binder.sync(snap, snap.simElapsed);
     this.vfx.update(dt);
@@ -255,10 +271,12 @@ export class GameShell {
           break;
         case 'planning_started':
           this.interstitialActive = false;
+          this.camPan.setAll(0);
           break;
         case 'combat_started':
           this.selectedShopItem = null;
           this.clearGhost();
+          this.camPan.setAll(0);
           this.audio.waveStart();
           break;
         case 'monster_damaged': {
@@ -324,16 +342,20 @@ export class GameShell {
           break;
         }
         case 'monster_attacked': {
-          if (ev['monster_type'] === 'spitter') {
-            const m = snap.monsters.find((mm) => mm.id === ev['monster_id']);
-            const targetId = ev['target_id'] as string;
-            const target =
-              snap.heroes.find((h) => h.id === targetId)?.pos ??
-              snap.hotspots.find((h) => h.id === targetId)?.pos ??
-              snap.placeables.find((p) => p.id === targetId)?.pos;
-            if (m && target) {
+          const m = snap.monsters.find((mm) => mm.id === ev['monster_id']);
+          const targetId = ev['target_id'] as string;
+          const target =
+            snap.heroes.find((h) => h.id === targetId)?.pos ??
+            snap.hotspots.find((h) => h.id === targetId)?.pos ??
+            snap.placeables.find((p) => p.id === targetId)?.pos;
+          if (m && target) {
+            if (ev['monster_type'] === 'spitter') {
               this.vfx.stretched('acid-glob', toV3(m.pos, 1.4), toV3(target, 1.0), 0.6, 0.22);
               this.vfx.spawn('acid-glob', toV3(target, 1.0), { scale: 0.9, life: 0.3 });
+            } else {
+              // melee attack animation: lunge toward the target and settle back
+              const ang = Math.atan2(target[1] - m.pos[1], target[0] - m.pos[0]);
+              this.binder.punch(ev['monster_id'] as string, snap.simElapsed, ang, 0.55, 0.28);
             }
           }
           break;
@@ -384,6 +406,32 @@ export class GameShell {
     }
   }
 
+  /** Every shot that actually fired this frame gets feedback — muzzle flash,
+   * recoil punch, and (on a miss) a tracer along the aim line, so shooting
+   * visibly points at the cursor even when nothing is hit. The cadence rule
+   * stays in the sim; we only watch `lastBasicAttackAt` move. */
+  private shotFeedback(events: SimEvent[], snap: StateSnapshot, ownId: string): void {
+    const damagedBy = new Set(
+      events.filter((e) => e.type === 'monster_damaged').map((e) => e['by'] as string),
+    );
+    for (const h of snap.heroes) {
+      const prev = this.lastShotAt.get(h.id);
+      const fired =
+        prev !== undefined && h.lastBasicAttackAt !== null && h.lastBasicAttackAt !== prev;
+      this.lastShotAt.set(h.id, h.lastBasicAttackAt);
+      if (!fired || !h.alive) continue;
+      const dir = new Vector3(Math.cos(h.facing), 0, Math.sin(h.facing));
+      const muzzle = toV3(h.pos, 1.1).add(dir.scale(0.5));
+      this.vfx.spawn('muzzle-flash', muzzle, { scale: 0.7, life: 0.08 });
+      this.binder.punch(h.id, snap.simElapsed, h.facing + Math.PI, 0.2, 0.16);
+      if (!damagedBy.has(h.id)) {
+        const range = HEROES[h.heroClass].basic.range;
+        this.vfx.tracer(muzzle, toV3(h.pos, 1.0).add(dir.scale(range)));
+      }
+      if (h.id === ownId) this.audio.shot();
+    }
+  }
+
   /** Feel: knockback nudge — visual-only micro offset on hit (R-64). */
   private nudge(entityId: string, snap: StateSnapshot): void {
     void entityId;
@@ -398,6 +446,7 @@ export class GameShell {
       const ally = snap.heroes.find((h) => h.alive);
       if (ally) target.copyFrom(toV3(ally.pos, 0));
     }
+    if (snap.phase === 'planning') target.addInPlace(this.camPan);
     const t = Math.min(1, dt * 5);
     this.env.camera.target = Vector3.Lerp(this.env.camera.target, target, t);
   }

@@ -153,13 +153,13 @@ html, body {
   width: 86px; text-align: center; cursor: pointer; position: relative;
   border: 1px solid var(--sienna); border-radius: 6px;
   background: rgba(28, 15, 7, 0.9); padding: 8px 6px 6px;
-  transition: border-color 0.12s, box-shadow 0.12s;
+  transition: border-color 0.12s, box-shadow 0.12s, transform 0.15s;
 }
 .shop-item img { width: 52px; height: 52px; }
 .shop-item .cost { font-size: 13px; color: var(--lantern); }
 .shop-item .nm { font-size: 10.5px; color: var(--dim); letter-spacing: 0.04em; text-transform: uppercase; }
 .shop-item:hover { border-color: var(--lantern); }
-.shop-item.selected { border-color: var(--lantern); box-shadow: 0 0 16px rgba(255, 179, 71, 0.5); }
+.shop-item.selected { border-color: var(--lantern); box-shadow: 0 0 16px rgba(255, 179, 71, 0.5); transform: translateY(-6px); }
 .shop-item.unaffordable { opacity: 0.45; cursor: default; }
 .shop-item.unaffordable .cost { color: var(--ember); }
 

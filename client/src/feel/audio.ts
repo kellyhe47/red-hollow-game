@@ -69,6 +69,11 @@ export class FeelAudio {
     this.pluck(180 + Math.random() * 60, 0.08, -0.3, 0.22);
   }
 
+  /** Basic-attack report — low, short, quieter than the hit chirp. */
+  shot(): void {
+    this.pluck(110 + Math.random() * 25, 0.06, -0.4, 0.14);
+  }
+
   purchase(): void {
     this.pluck(523, 0.16, 0.12, 0.3);
     setTimeout(() => this.pluck(659, 0.18, 0.06, 0.25), 70);

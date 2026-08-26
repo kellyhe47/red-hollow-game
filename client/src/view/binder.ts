@@ -41,6 +41,11 @@ interface BoundView {
   cardHeightPx: Map<string, number> | null;
   lastPos: [number, number] | null;
   legacyCard: boolean;
+  // attack-punch animation (visual only): sim-plane offset that peaks mid-way
+  punchAngle: number;
+  punchDist: number;
+  punchStart: number;
+  punchDur: number;
   // placeable standee state
   propSprite: string | null;
   propDamagedSprite: string | null;
@@ -148,6 +153,7 @@ export class MatchViewBinder {
       cardHeightPx,
       lastPos: null,
       legacyCard: false,
+      punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       propSprite: null,
       propDamagedSprite: null,
       propUsingDamaged: false,
@@ -212,6 +218,7 @@ export class MatchViewBinder {
       cardCharacter: null, cardHeight: 0, cardSector: null, cardViewName: null,
       cardViews: null, cardHeightPx: null,
       lastPos: null, legacyCard: false,
+      punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       propSprite: def.sprite,
       propDamagedSprite: def.damagedSprite ?? null,
       propUsingDamaged: false,
@@ -320,6 +327,7 @@ export class MatchViewBinder {
       cardHeight: def.kind === 'cardset' ? def.height : 0,
       cardSector: null, cardViewName: null, cardViews: null, cardHeightPx: null,
       lastPos: null, legacyCard,
+      punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       propSprite: legacyPropSprite,
       propDamagedSprite: null,
       propUsingDamaged: false,
@@ -332,6 +340,18 @@ export class MatchViewBinder {
   flash(entityId: string, now: number): void {
     const view = this.views.get(entityId);
     if (view) view.flashUntil = now + 0.09;
+  }
+
+  /** Attack-punch feel hook: nudges the card along `angle` (sim plane), peaking
+   * mid-way and settling back. Heroes recoil (angle = facing + π); melee
+   * monsters lunge toward their target. Visual only — sim position untouched. */
+  punch(entityId: string, now: number, angle: number, dist = 0.45, dur = 0.22): void {
+    const view = this.views.get(entityId);
+    if (!view) return;
+    view.punchAngle = angle;
+    view.punchDist = dist;
+    view.punchStart = now;
+    view.punchDur = dur;
   }
 
   /** Facing angle for the 8-way view swap: movement first, else aim/target. */
@@ -364,6 +384,7 @@ export class MatchViewBinder {
       hpFrac: number | null,
       withHpBar: boolean,
       facingFallback: number | null,
+      aimPriority = false,
     ) => {
       seen.add(id);
       let view = this.views.get(id);
@@ -397,10 +418,24 @@ export class MatchViewBinder {
         );
       }
       view.root.position = toV3(pos, 0);
+      // attack punch: half-sine offset so the card kicks and settles back
+      if (view.punchDur > 0) {
+        const t = (now - view.punchStart) / view.punchDur;
+        if (t >= 0 && t < 1) {
+          const k = Math.sin(Math.PI * t) * view.punchDist;
+          view.root.position.x += Math.cos(view.punchAngle) * k;
+          view.root.position.z += Math.sin(view.punchAngle) * k;
+        } else if (t >= 1) {
+          view.punchDur = 0;
+        }
+      }
       view.root.setEnabled(alive);
 
       if (view.cardCharacter && !view.legacyCard) {
-        const angle = this.facingAngle(view, pos, facingFallback);
+        // Heroes face the cursor (R-30) — aim beats movement; monsters keep
+        // movement-first with target fallback.
+        const moveAngle = this.facingAngle(view, pos, facingFallback);
+        const angle = aimPriority ? facingFallback ?? moveAngle : moveAngle;
         if (angle !== null) {
           const sector = updateSector(view.cardSector, angle);
           if (sector !== view.cardSector) this.applyCardView(view, sector);
@@ -432,6 +467,7 @@ export class MatchViewBinder {
         hero.hp / hero.maxHp,
         true,
         heroFacing(hero),
+        true,
       );
       // heroes carry a lantern: warm point light that relights the
       // normal-mapped cards around them ("hold the lantern line")
