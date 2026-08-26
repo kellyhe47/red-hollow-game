@@ -465,13 +465,8 @@ export class GameShell {
     }
     // Lost hotspots go dark (R-12): kill their window glow + lantern.
     for (const hs of snap.hotspots) {
-      const blocks = this.env.hotspotBlocks.get(hs.id);
-      if (!blocks) continue;
-      const windows = blocks.find((b) => b.name.endsWith('_windows'));
-      if (windows) {
-        const mat = windows.material as StandardMaterial;
-        mat.emissiveColor = hs.civilians > 0 ? Color3.FromHexString('#ffb347') : Color3.FromHexString('#241209');
-      }
+      // shelter loss reads via facadeEmissives + lostMarkers + the light —
+      // window-band planes share township materials and are never toggled
       const light = this.scene.getLightByName(`light_${hs.id}`);
       if (light) light.setEnabled(hs.civilians > 0);
       this.env.lostMarkers.get(hs.id)?.setEnabled(hs.civilians === 0); // R-12 marking
