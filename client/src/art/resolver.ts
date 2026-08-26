@@ -27,7 +27,16 @@ export type VisualDef =
       emissive?: string;
       textureUrl?: string | null;
     }
-  | { kind: 'cylinder'; diameter: number; height: number; color: string; emissive?: string };
+  | { kind: 'cylinder'; diameter: number; height: number; color: string; emissive?: string }
+  | {
+      /** Single-view standee from art/placeables/ (props-manifest anchors). */
+      kind: 'propcard';
+      sprite: string;
+      height: number;
+      /** Swapped in when hp fraction drops below 0.5 (barricade). */
+      damagedSprite?: string;
+      fallback: VisualDef;
+    };
 
 export interface VisualResolver {
   resolve(key: string): VisualDef | null;
@@ -81,6 +90,19 @@ export class ArtResolver implements VisualResolver {
     this.catalog.set('monster/spitter', cards('spitter', 'characters/spitter-card_v2.png', 2.7));
     this.catalog.set('monster/burrower', cards('burrower', 'characters/burrower-card_v1.png', 2.2));
     this.catalog.set('monster/bull_behemoth', cards('bull-behemoth', 'characters/bull-behemoth-card_v1.png', 4.4));
+
+    // placeable standees (art/placeables/, asset-track keepers); primitive fallback
+    const ph = new PlaceholderResolver();
+    const prop = (key: string, sprite: string, height: number, damagedSprite?: string): void => {
+      this.catalog.set(key, {
+        kind: 'propcard', sprite, height, damagedSprite, fallback: ph.resolve(key),
+      });
+    };
+    prop('placeable/barricade', 'barricade_v1_1024', 1.6, 'barricade-damaged_v1_1024');
+    prop('placeable/spike_trap', 'spike-trap_v1_1024', 0.9);
+    prop('placeable/dynamite_trap', 'dynamite-trap_v1_1024', 0.9);
+    prop('placeable/turret', 'turret_v1_1024', 1.9);
+    prop('placeable/med_station', 'med-station_v1_1024', 1.7);
   }
 
   resolve(key: string): VisualDef | null {

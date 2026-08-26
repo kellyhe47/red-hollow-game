@@ -17,11 +17,13 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Material } from '@babylonjs/core/Materials/material';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
 import type { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
 import type { HeroState, MonsterState, StateSnapshot } from '@red-hollow/sim';
 import type { VisualDef, VisualResolver } from '../art/resolver.js';
 import { toV3 } from '../scene/environment.js';
-import { CardLibrary, updateSector, type FacingSector } from './card-set.js';
+import { CardLibrary, ReliefCardMeshes, updateSector, type FacingSector } from './card-set.js';
+import { PropCardLibrary } from './prop-cards.js';
 
 interface BoundView {
   root: TransformNode;
@@ -35,13 +37,23 @@ interface BoundView {
   cardHeight: number;
   cardSector: FacingSector | null;
   cardViewName: string | null;
+  cardViews: Map<string, Mesh> | null;
+  cardHeightPx: Map<string, number> | null;
   lastPos: [number, number] | null;
   legacyCard: boolean;
+  // placeable standee state
+  propSprite: string | null;
+  propDamagedSprite: string | null;
+  propUsingDamaged: boolean;
+  propHeight: number;
+  legacyProp: boolean;
 }
 
 export class MatchViewBinder {
   private views = new Map<string, BoundView>();
   private library: CardLibrary;
+  private props: PropCardLibrary;
+  private reliefs: ReliefCardMeshes;
 
   constructor(
     private readonly scene: Scene,
@@ -49,8 +61,11 @@ export class MatchViewBinder {
     private readonly glow: GlowLayer | null = null,
     /** Camera pitch below horizontal (radians): cards tilt back by this. */
     private readonly cameraPitch = 0,
+    private readonly camera: ArcRotateCamera | null = null,
   ) {
     this.library = new CardLibrary(scene);
+    this.props = new PropCardLibrary(scene);
+    this.reliefs = new ReliefCardMeshes(scene, this.library);
   }
 
   private addBlobShadow(root: TransformNode, id: string, radius: number): void {
@@ -88,34 +103,39 @@ export class MatchViewBinder {
     return { bar, fill };
   }
 
-  /** Owner contract card: feet-pivoted, back-tilted, lit + normal-mapped. */
+  /** Owner relief-card contract: subdivided displaced shells per view, cloned
+   * from shared masters; feet on the ground, soft back-tilt, camera-faced. */
   private buildCardSetView(id: string, character: string, height: number, alphaCutOff: number): BoundView {
     const root = new TransformNode(`view_${id}`, this.scene);
-    // pivot at the feet: the tilt rotates the plane about its bottom edge
-    const pivot = new TransformNode(`pivot_${id}`, this.scene);
-    pivot.parent = root;
-    pivot.rotation.x = this.cameraPitch; // perpendicular to the view ray
+    const tilt = new TransformNode(`tilt_${id}`, this.scene);
+    tilt.parent = root;
+    // full perpendicular overcorrects once the card has real depth (bench)
+    tilt.rotation.x = -this.cameraPitch * 0.7;
 
-    const main = MeshBuilder.CreatePlane(`card_${id}`, { width: 1, height: 1 }, this.scene);
-    main.parent = pivot;
-    main.rotation.y = Math.PI; // face the fixed south camera
-    const mat = new StandardMaterial(`view_mat_${id}`, this.scene);
-    mat.specularColor = new Color3(0.03, 0.02, 0.02);
-    mat.maxSimultaneousLights = 8;
-    mat.emissiveColor = Color3.Black(); // lit by lanterns; relight is the point
-    mat.useAlphaFromDiffuseTexture = true;
-    mat.transparencyMode = Material.MATERIAL_ALPHATESTANDBLEND;
-    mat.alphaCutOff = alphaCutOff;
-    mat.backFaceCulling = false;
-    main.material = mat;
-    this.glow?.addExcludedMesh(main);
+    const facingMap = this.library.facingMap(character)!;
+    const viewNames = [...new Set(Object.values(facingMap))];
+    const cardViews = new Map<string, Mesh>();
+    const cardHeightPx = new Map<string, number>();
+    for (const viewName of viewNames) {
+      const masterMesh = this.reliefs.master(character, viewName, height, alphaCutOff);
+      const spec = this.library.spec(character, viewName);
+      if (!masterMesh || !spec) continue;
+      const clone = masterMesh.clone(`card_${id}_${viewName}`);
+      clone.parent = tilt;
+      clone.position.y = -(1 - spec.feet_y / 1023) * height; // feet row on the ground
+      clone.setEnabled(false);
+      clone.isPickable = false;
+      this.glow?.addExcludedMesh(clone);
+      cardViews.set(viewName, clone);
+      cardHeightPx.set(viewName, spec.px_height);
+    }
 
-    this.addBlobShadow(root, id, height * 0.22);
-    const { bar, fill } = this.addHpBar(root, id, height * Math.cos(this.cameraPitch) + 0.45);
+    this.addBlobShadow(root, id, height * 0.2);
+    const { bar, fill } = this.addHpBar(root, id, height * Math.cos(this.cameraPitch * 0.7) + 0.45);
 
     const view: BoundView = {
       root,
-      main,
+      main: cardViews.values().next().value ?? MeshBuilder.CreatePlane(`card_${id}_none`, { size: 0.01 }, this.scene),
       hpBar: bar,
       hpFill: fill,
       flashUntil: 0,
@@ -124,8 +144,15 @@ export class MatchViewBinder {
       cardHeight: height,
       cardSector: null,
       cardViewName: null,
+      cardViews,
+      cardHeightPx,
       lastPos: null,
       legacyCard: false,
+      propSprite: null,
+      propDamagedSprite: null,
+      propUsingDamaged: false,
+      propHeight: 0,
+      legacyProp: false,
     };
     this.applyCardView(view, 'S');
     return view;
@@ -134,28 +161,89 @@ export class MatchViewBinder {
   private applyCardView(view: BoundView, sector: FacingSector): void {
     const character = view.cardCharacter!;
     const facingMap = this.library.facingMap(character);
-    if (!facingMap) return;
+    if (!facingMap || !view.cardViews) return;
     const viewName = facingMap[sector] ?? 'front';
     if (viewName === view.cardViewName) return;
-    const loaded = this.library.view(character, viewName);
-    if (!loaded) return;
-    const mat = view.main.material as StandardMaterial;
-    mat.diffuseTexture = loaded.diffuse;
-    mat.bumpTexture = loaded.normal;
-    // mirrored views ship with the R channel pre-inverted — no engine flag
-    const h = view.cardHeight;
-    view.main.scaling.x = -h * loaded.aspect; // negative X undoes the π-yaw mirror
-    view.main.scaling.y = h;
-    view.main.position.y = h / 2; // bottom edge (feet, per crop) on the pivot
+    const target = view.cardViews.get(viewName);
+    if (!target) return;
+    for (const [name, mesh] of view.cardViews) mesh.setEnabled(name === viewName);
+    view.main = target;
     view.cardViewName = viewName;
     view.cardSector = sector;
   }
 
+  /** Placeable standee: feet-pivoted, back-tilted, lit + normal-mapped. */
+  private buildPropCardView(
+    id: string,
+    def: Extract<VisualDef, { kind: 'propcard' }>,
+    withHpBar: boolean,
+  ): BoundView {
+    const root = new TransformNode(`view_${id}`, this.scene);
+    const pivot = new TransformNode(`pivot_${id}`, this.scene);
+    pivot.parent = root;
+    pivot.rotation.x = this.cameraPitch;
+
+    const main = MeshBuilder.CreatePlane(`prop_${id}`, { width: 1, height: 1 }, this.scene);
+    main.parent = pivot;
+    main.rotation.y = Math.PI;
+    const mat = new StandardMaterial(`view_mat_${id}`, this.scene);
+    mat.specularColor = new Color3(0.03, 0.02, 0.02);
+    mat.maxSimultaneousLights = 8;
+    mat.emissiveColor = Color3.Black();
+    mat.useAlphaFromDiffuseTexture = true;
+    mat.transparencyMode = Material.MATERIAL_ALPHATESTANDBLEND;
+    mat.alphaCutOff = 0.02;
+    mat.backFaceCulling = false;
+    main.material = mat;
+    this.glow?.addExcludedMesh(main);
+    this.applyPropSprite(main, mat, def.sprite, def.height);
+
+    this.addBlobShadow(root, id, def.height * 0.42);
+    let bar: Mesh | null = null;
+    let fill: Mesh | null = null;
+    if (withHpBar) {
+      const bars = this.addHpBar(root, id, def.height * Math.cos(this.cameraPitch) + 0.35);
+      bar = bars.bar;
+      fill = bars.fill;
+    }
+
+    return {
+      root, main, hpBar: bar, hpFill: fill, flashUntil: 0, baseTint: Color3.White(),
+      cardCharacter: null, cardHeight: 0, cardSector: null, cardViewName: null,
+      cardViews: null, cardHeightPx: null,
+      lastPos: null, legacyCard: false,
+      propSprite: def.sprite,
+      propDamagedSprite: def.damagedSprite ?? null,
+      propUsingDamaged: false,
+      propHeight: def.height,
+      legacyProp: false,
+    };
+  }
+
+  private applyPropSprite(main: Mesh, mat: StandardMaterial, sprite: string, height: number): void {
+    const loaded = this.props.view(sprite);
+    if (!loaded) return;
+    mat.diffuseTexture = loaded.diffuse;
+    mat.bumpTexture = loaded.normal;
+    main.scaling.x = -height * loaded.aspect;
+    main.scaling.y = height;
+    main.position.y = height / 2;
+  }
+
   private buildView(id: string, key: string, withHpBar: boolean): BoundView {
-    const def = this.resolver.resolve(key) as VisualDef;
+    let def = this.resolver.resolve(key) as VisualDef;
 
     if (def.kind === 'cardset' && this.library.has(def.character)) {
-      return this.buildCardSetView(id, def.character, def.height, def.alphaCutOff ?? 0.02);
+      return this.buildCardSetView(id, def.character, def.height, def.alphaCutOff ?? 0.35);
+    }
+
+    let legacyPropSprite: string | null = null;
+    if (def.kind === 'propcard') {
+      if (this.props.has(def.sprite)) {
+        return this.buildPropCardView(id, def, withHpBar);
+      }
+      legacyPropSprite = def.sprite; // upgrade to the standee once the manifest loads
+      def = def.fallback;
     }
 
     const root = new TransformNode(`view_${id}`, this.scene);
@@ -200,7 +288,7 @@ export class MatchViewBinder {
       baseTint = Color3.FromHexString(def.color);
       mat.diffuseColor = baseTint;
       if (def.emissive) mat.emissiveColor = Color3.FromHexString(def.emissive).scale(0.5);
-    } else {
+    } else if (def.kind === 'cylinder') {
       main = MeshBuilder.CreateCylinder(
         `cyl_${id}`,
         { diameter: def.diameter, height: def.height },
@@ -210,6 +298,9 @@ export class MatchViewBinder {
       baseTint = Color3.FromHexString(def.color);
       mat.diffuseColor = baseTint;
       if (def.emissive) mat.emissiveColor = Color3.FromHexString(def.emissive).scale(0.5);
+    } else {
+      // propcard fallback chains resolve above; this is unreachable
+      main = MeshBuilder.CreateBox(`box_${id}`, { size: 1 }, this.scene);
     }
     main.material = mat;
     main.parent = root;
@@ -227,7 +318,13 @@ export class MatchViewBinder {
       root, main, hpBar, hpFill, flashUntil: 0, baseTint,
       cardCharacter: def.kind === 'cardset' ? def.character : null,
       cardHeight: def.kind === 'cardset' ? def.height : 0,
-      cardSector: null, cardViewName: null, lastPos: null, legacyCard,
+      cardSector: null, cardViewName: null, cardViews: null, cardHeightPx: null,
+      lastPos: null, legacyCard,
+      propSprite: legacyPropSprite,
+      propDamagedSprite: null,
+      propUsingDamaged: false,
+      propHeight: 0,
+      legacyProp: legacyPropSprite !== null,
     };
   }
 
@@ -279,6 +376,25 @@ export class MatchViewBinder {
         view.root.dispose(false, true);
         view = this.buildView(id, key, withHpBar);
         this.views.set(id, view);
+      }
+      if (view.legacyProp && view.propSprite && this.props.has(view.propSprite)) {
+        view.root.dispose(false, true);
+        view = this.buildView(id, key, withHpBar);
+        this.views.set(id, view);
+      }
+      // battle damage: barricades swap to the damaged painting below half HP
+      if (
+        view.propDamagedSprite &&
+        hpFrac !== null &&
+        hpFrac < 0.5 !== view.propUsingDamaged
+      ) {
+        view.propUsingDamaged = hpFrac < 0.5;
+        this.applyPropSprite(
+          view.main,
+          view.main.material as StandardMaterial,
+          view.propUsingDamaged ? view.propDamagedSprite : view.propSprite!,
+          view.propHeight,
+        );
       }
       view.root.position = toV3(pos, 0);
       view.root.setEnabled(alive);

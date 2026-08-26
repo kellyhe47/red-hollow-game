@@ -144,51 +144,103 @@ function lantern(x,z){
 }
 lantern(-4.5,-2.5); lantern(5.5,1.5); lantern(-1,6.5); lantern(11,-5);
 
-// ---- characters: conditioned cards (feet pivot, back-tilt, normal-mapped) ----
+// ---- characters: relief-displaced, view-swapping cards (max 3D read) ----
 let manifest = null;
-function ccard(char, view, x, z, h){
-  const mf = manifest[char][view] || manifest[char][view.replace('_mirror','')];
-  const feetFrac = mf.feet_y / 1023;
-  const camP = cam.position;
-  const yaw = Math.atan2(camP.x - x, camP.z - z);
+const CHAR_RIGS = [];
+const VIEWS = ['front','threequarter','threequarter_mirror','back','back_mirror'];
+
+function makeCardMesh(size, sub){
+  // vertical subdivided quad, feet at y=0, facing +z, uv v=0 at feet
+  const pos=[], idx=[], uv=[], nor=[];
+  for(let j=0;j<=sub;j++) for(let i=0;i<=sub;i++){
+    pos.push((i/sub-0.5)*size, (j/sub)*size, 0);
+    nor.push(0,0,1);
+    uv.push(i/sub, j/sub);
+  }
+  for(let j=0;j<sub;j++) for(let i=0;i<sub;i++){
+    const a=j*(sub+1)+i, b=a+1, c=a+sub+1, d=c+1;
+    idx.push(a,c,b, b,c,d);
+  }
+  const m = new BABYLON.Mesh('cd', scene);
+  const vd = new BABYLON.VertexData();
+  vd.positions=pos; vd.indices=idx; vd.uvs=uv; vd.normals=nor;
+  vd.applyToMesh(m, true);
+  return m;
+}
+
+function character(char, x, z, h, facingDeg){
+  const facing = facingDeg * Math.PI/180;
+  const mf = manifest[char];
   const root = new BABYLON.TransformNode('cr', scene);
-  root.position.set(x, 0, z); root.rotation.y = yaw;
+  root.position.set(x, 0, z);
   const tilt = new BABYLON.TransformNode('ct', scene);
-  tilt.parent = root; tilt.rotation.x = -ELEV * 0.85;   // paper-doll back-tilt about the feet
-  const p = BABYLON.MeshBuilder.CreatePlane('cd',{size:h},scene);
-  p.parent = tilt;
-  p.position.y = h/2 - (1 - feetFrac) * h;
-  const m = new BABYLON.PBRMaterial('cdm',scene);
-  const t = new BABYLON.Texture(A(`characters/cards/${char}/${view}.png`), scene);
-  t.hasAlpha = true;
-  m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true;
-  m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST;
-  m.alphaCutOff = char === 'shambler' ? 0.08 : 0.35;
-  m.bumpTexture = new BABYLON.Texture(A(`characters/cards/${char}/${view}_normal.png`), scene);
-  m.metallic=0; m.roughness=1; m.backFaceCulling=false;
-  m.emissiveColor = BABYLON.Color3.Black();
-  p.material = m;
+  tilt.parent = root; tilt.rotation.x = -ELEV * 0.7;
+  const rig = {root, tilt, x, z, facing, meshes:{}, current:null};
+  for(const v of VIEWS){
+    const base = v.replace('_mirror','');
+    const entry = mf[v] || mf[base];
+    const feetFrac = entry.feet_y / 1023;
+    const mesh = makeCardMesh(h, 48);
+    mesh.parent = tilt;
+    mesh.position.y = -(1 - feetFrac) * h;   // feet row sits on the ground
+    const m = new BABYLON.PBRMaterial('cdm', scene);
+    const t = new BABYLON.Texture(A(`characters/cards/${char}/${v}.png`), scene);
+    t.hasAlpha = true;
+    m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true;
+    m.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST;
+    m.alphaCutOff = char === 'shambler' ? 0.08 : 0.35;
+    m.bumpTexture = new BABYLON.Texture(A(`characters/cards/${char}/${v}_normal.png`), scene);
+    m.metallic = 0; m.roughness = 1; m.backFaceCulling = false;
+    m.emissiveColor = BABYLON.Color3.Black();
+    mesh.material = m;
+    mesh.applyDisplacementMap(A(`characters/cards/${char}/${v}_height.png`), 0, h*0.20);
+    mesh.setEnabled(false);
+    glowLayerExclusions.push(mesh);
+    rig.meshes[v] = mesh;
+  }
   const sh = BABYLON.MeshBuilder.CreateDisc('sh',{radius:h*0.2},scene);
   sh.rotation.x = Math.PI/2; sh.position.set(x, 0.02, z);
   const sm = new BABYLON.StandardMaterial('shm',scene);
   sm.diffuseColor = BABYLON.Color3.Black(); sm.specularColor = BABYLON.Color3.Black();
   sm.alpha = 0.45; sh.material = sm;
-  // hero lantern line: small amber light at hand height
   if(char==='gunslinger'||char==='rancher'){
     const hl = new BABYLON.PointLight('hl', new BABYLON.Vector3(x, 1.2, z), scene);
     hl.diffuse = new BABYLON.Color3(1.0,0.6,0.25); hl.intensity = 10; hl.range = 8;
   }
+  CHAR_RIGS.push(rig);
 }
 
+function wrapPi(a){ while(a>Math.PI)a-=2*Math.PI; while(a<-Math.PI)a+=2*Math.PI; return a; }
+scene.onBeforeRenderObservable.add(()=>{
+  if(!manifest) return;
+  for(const r of CHAR_RIGS){
+    const camAz = Math.atan2(cam.position.x - r.x, cam.position.z - r.z);
+    r.root.rotation.y = camAz;                       // always face the camera
+    const d = wrapPi(r.facing - camAz);              // where is the camera relative to facing?
+    let v;
+    const ad = Math.abs(d);
+    if(ad <= Math.PI/4) v = 'front';
+    else if(ad >= 3*Math.PI/4) v = (d>0 ? 'back' : 'back_mirror');
+    else v = (d>0 ? 'threequarter' : 'threequarter_mirror');
+    if(v !== r.current){
+      for(const k of VIEWS) r.meshes[k].setEnabled(k===v);
+      r.current = v;
+    }
+  }
+});
+
+const glowLayerExclusions = [];
 fetch('/art/characters/cards/manifest.json').then(r=>r.json()).then(mf=>{
   manifest = mf;
-  ccard('gunslinger','front', -1.5, -0.5, 2.5);        // facing camera, firing east
-  ccard('rancher','back', 1.4, 2.2, 2.5);              // walking away north
-  ccard('shambler','threequarter', 6.5, -3.5, 2.6);
-  ccard('shambler','front', 8.2, -2.2, 2.6);
-  ccard('spitter','threequarter', 10.5, 2.5, 2.6);
-  ccard('bull-behemoth','threequarter', 13, -8.5, 4.2);
-  // combat VFX: muzzle flash + tracer toward the shamblers, acid glob incoming, lasso landed
+  // facing: degrees, 0 = toward default camera (south-ish)
+  character('gunslinger', -1.5, -0.5, 2.5, -10);   // faces camera, firing east
+  character('rancher', 1.4, 2.2, 2.5, 180);        // walking away north
+  character('shambler', 6.5, -3.5, 2.6, -60);
+  character('shambler', 8.2, -2.2, 2.6, -30);
+  character('spitter', 10.5, 2.5, 2.6, -40);
+  character('bull-behemoth', 13, -8.5, 4.2, -20);
+  glowLayerExclusions.forEach(m=>glowLayer.addExcludedMesh(m));
+  // combat VFX
   addSprite('vfx/muzzle-flash_v1_256.png', 1.1, new BABYLON.Vector3(-0.7,1.35,-0.8), {gain:1.4});
   const tr = addSprite('vfx/tracer-round_v1_256.png', 0.5, new BABYLON.Vector3(2.6,1.3,-1.8), {gain:1.2, aspect:6});
   tr.billboardMode = BABYLON.Mesh.BILLBOARDMODE_NONE;

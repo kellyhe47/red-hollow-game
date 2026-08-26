@@ -5,6 +5,13 @@
 
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Scene } from '@babylonjs/core/scene';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { Material } from '@babylonjs/core/Materials/material';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import '@babylonjs/core/Meshes/thinInstanceMesh';
+import '@babylonjs/core/Misc/tools';
 
 export interface CardViewSpec {
   feet_y: number;
@@ -68,6 +75,14 @@ export class CardLibrary {
     return this.ready && !!this.manifest?.[character];
   }
 
+  spec(character: string, viewName: string): CardViewSpec | null {
+    return this.manifest?.[character]?.views[viewName] ?? null;
+  }
+
+  baseUrl(): string {
+    return this.base;
+  }
+
   facingMap(character: string): Record<FacingSector, string> | null {
     return this.manifest?.[character]?.facing_map ?? null;
   }
@@ -112,6 +127,89 @@ export class CardLibrary {
     };
     this.textures.set(key, loaded);
     return loaded;
+  }
+}
+
+/** Subdivided vertical quad: feet at y=0, facing +z, uv v=0 at feet
+ * (owner relief-card contract; mirrors art/tools/bench makeCardMesh). */
+export function makeCardMesh(name: string, scene: Scene, size: number, sub = 48): Mesh {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const uv: number[] = [];
+  const nor: number[] = [];
+  for (let j = 0; j <= sub; j++) {
+    for (let i = 0; i <= sub; i++) {
+      pos.push((i / sub - 0.5) * size, (j / sub) * size, 0);
+      nor.push(0, 0, 1);
+      uv.push(i / sub, j / sub);
+    }
+  }
+  for (let j = 0; j < sub; j++) {
+    for (let i = 0; i < sub; i++) {
+      const a = j * (sub + 1) + i;
+      const b = a + 1;
+      const c = a + sub + 1;
+      const d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const m = new Mesh(name, scene);
+  const vd = new VertexData();
+  vd.positions = pos;
+  vd.indices = idx;
+  vd.uvs = uv;
+  vd.normals = nor;
+  vd.applyToMesh(m, true);
+  return m;
+}
+
+/** Shared displaced relief masters per (character, view); entities clone them
+ * (clones share the displaced geometry — displacement runs once). */
+export class ReliefCardMeshes {
+  private masters = new Map<string, Mesh>();
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly library: CardLibrary,
+  ) {}
+
+  /** Master mesh for one view, displaced + materialed; null until loadable. */
+  master(character: string, viewName: string, height: number, alphaCutOff: number): Mesh | null {
+    const key = `${character}/${viewName}`;
+    const existing = this.masters.get(key);
+    if (existing) return existing;
+    const spec = this.library.spec(character, viewName);
+    if (!spec) return null;
+
+    const mesh = makeCardMesh(`cardmaster_${key}`, this.scene, height);
+    const base = this.library.baseUrl();
+    const mat = new PBRMaterial(`cardmat_${key}`, this.scene);
+    const albedo = new Texture(`${base}/${character}/${viewName}.png`, this.scene);
+    albedo.hasAlpha = true;
+    mat.albedoTexture = albedo;
+    mat.useAlphaFromAlbedoTexture = true;
+    mat.transparencyMode = Material.MATERIAL_ALPHATEST;
+    mat.alphaCutOff = alphaCutOff;
+    mat.bumpTexture = new Texture(
+      `${base}/${character}/${viewName}_normal.png`,
+      this.scene,
+      undefined, undefined, undefined, undefined,
+      () => { /* missing normal: flat-lit relief, never blocks */ },
+    );
+    mat.metallic = 0;
+    mat.roughness = 1;
+    mat.backFaceCulling = false;
+    mat.emissiveColor = Color3.Black();
+    mesh.material = mat;
+    try {
+      // silhouette-inflation relief: the card becomes a bulged shell
+      mesh.applyDisplacementMap(`${base}/${character}/${viewName}_height.png`, 0, height * 0.2);
+    } catch {
+      // displacement unavailable (headless): flat subdivided card still works
+    }
+    mesh.setEnabled(false);
+    this.masters.set(key, mesh);
+    return mesh;
   }
 }
 
