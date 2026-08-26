@@ -336,6 +336,20 @@ export class MatchViewBinder {
     };
   }
 
+  /** Release a view without destroying shared resources: card clones share
+   * master materials/textures and prop cards share library textures — a dead
+   * monster must never dispose them (that froze the render loop). */
+  private releaseView(view: BoundView): void {
+    for (const m of view.root.getChildMeshes()) {
+      const mat = m.material;
+      // card-set clones share cardmat_* masters — leave those entirely alone
+      if (mat && !mat.name.startsWith('cardmat_')) {
+        mat.dispose(true, false); // per-entity material; textures may be shared
+      }
+    }
+    view.root.dispose(false, false);
+  }
+
   /** Hit-flash feel hook (R-64): briefly whites the entity's material. */
   flash(entityId: string, now: number): void {
     const view = this.views.get(entityId);
@@ -394,12 +408,12 @@ export class MatchViewBinder {
       }
       // legacy fallback card upgrades to the conditioned set once it loads
       if (view.legacyCard && view.cardCharacter && this.library.has(view.cardCharacter)) {
-        view.root.dispose(false, true);
+        this.releaseView(view);
         view = this.buildView(id, key, withHpBar);
         this.views.set(id, view);
       }
       if (view.legacyProp && view.propSprite && this.props.has(view.propSprite)) {
-        view.root.dispose(false, true);
+        this.releaseView(view);
         view = this.buildView(id, key, withHpBar);
         this.views.set(id, view);
       }
@@ -493,14 +507,14 @@ export class MatchViewBinder {
     // Release views whose entities died, sold, broke or despawned.
     for (const [id, view] of [...this.views]) {
       if (!seen.has(id)) {
-        view.root.dispose(false, true);
+        this.releaseView(view);
         this.views.delete(id);
       }
     }
   }
 
   dispose(): void {
-    for (const [, view] of this.views) view.root.dispose(false, true);
+    for (const [, view] of this.views) this.releaseView(view);
     this.views.clear();
   }
 }
