@@ -78,7 +78,7 @@ export class ArtResolver implements VisualResolver {
     // shambler: painted robe fades at the ground — higher cutoff kills the smudge
     this.catalog.set('monster/shambler', cards('shambler', 'characters/shambler-card_v1.png', 2.7, 0.08));
     this.catalog.set('monster/ravager', cards('ravager', 'characters/ravager-card_v1.png', 2.1));
-    this.catalog.set('monster/spitter', cards('spitter', 'characters/spitter-card_v1.png', 2.7));
+    this.catalog.set('monster/spitter', cards('spitter', 'characters/spitter-card_v2.png', 2.7));
     this.catalog.set('monster/burrower', cards('burrower', 'characters/burrower-card_v1.png', 2.2));
     this.catalog.set('monster/bull_behemoth', cards('bull-behemoth', 'characters/bull-behemoth-card_v1.png', 4.4));
   }

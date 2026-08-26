@@ -56,7 +56,7 @@ const MANIFEST = [
   'characters/sawbones-card_v2.png',
   'characters/shambler-card_v1.png',
   'characters/ravager-card_v1.png',
-  'characters/spitter-card_v1.png',
+  'characters/spitter-card_v2.png',
   'characters/burrower-card_v1.png',
   'characters/bull-behemoth-card_v1.png',
   'characters/gunslinger-portrait_v1_512.png',
