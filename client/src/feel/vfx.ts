@@ -94,12 +94,39 @@ export class VfxSystem {
     this.stretched('tracer-round', from, to, 0.28, 0.09);
   }
 
+  private corpseMaterials = new Map<string, StandardMaterial>();
+
+  /** Alpha-blended fading standee (e.g. a broken trap's remains). */
+  corpse(url: string, pos: Vector3, height = 1.2, life = 2): void {
+    let mat = this.corpseMaterials.get(url);
+    if (!mat) {
+      mat = new StandardMaterial(`vfx_corpse_${this.corpseMaterials.size}`, this.scene);
+      const tex = new Texture(url, this.scene, undefined, undefined, undefined, undefined, () => {
+        // missing sprite: invisible quad, never blocks
+      });
+      tex.hasAlpha = true;
+      mat.diffuseColor = Color3.Black();
+      mat.emissiveTexture = tex;
+      mat.opacityTexture = tex;
+      mat.emissiveColor = new Color3(0.62, 0.55, 0.46); // readable, unlit remains
+      mat.disableLighting = true;
+      mat.backFaceCulling = false;
+      this.corpseMaterials.set(url, mat);
+    }
+    const mesh = MeshBuilder.CreatePlane(`vfx_corpse`, { size: height }, this.scene);
+    mesh.material = mat;
+    mesh.isPickable = false;
+    mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    mesh.position = pos.add(new Vector3(0, height / 2, 0));
+    this.active.push({ mesh, age: 0, life, startScale: 1, growth: 1, flat: false });
+  }
+
   update(dt: number): void {
     for (const v of this.active) {
       v.age += dt;
       const t = Math.min(1, v.age / v.life);
       v.mesh.visibility = 1 - t; // per-mesh fade — materials are shared
-      if (!v.flat) v.mesh.scaling.setAll(v.startScale * (1 + (v.growth - 1) * t));
+      if (!v.flat && v.growth !== 1) v.mesh.scaling.setAll(v.startScale * (1 + (v.growth - 1) * t));
     }
     const expired = this.active.filter((v) => v.age >= v.life);
     this.active = this.active.filter((v) => v.age < v.life);

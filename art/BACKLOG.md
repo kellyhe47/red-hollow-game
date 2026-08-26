@@ -47,7 +47,9 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       integration + T-27 snapshots re-pinned (2026-08-26). Open on their side: acid-glob /
       heal-pulse event wiring; strict inhabited->dark texture swap on shelter loss (currently
       emissive dimming — owner review to decide).
-- [ ] Placeables Comfy agent: 8 keepers -> art/placeables/ (resolver seam ready).
+- [x] Placeables DELIVERED (Comfy agent, commit a5b8867: 8 keepers + normals + manifest) and
+      WIRED by the implementation agent (feet-anchored standees; barricade damage swap live;
+      spawn-marker + broken-trap corpse green-lit 2026-08-26).
 - [ ] Owner look review at next build: macro-variation strength (agent keeps current until told).
 - [x] Spitter halo fixed (v2 cards, conditioned set regenerated, 2026-08-26); strict
       shelter-loss swap done by agent.

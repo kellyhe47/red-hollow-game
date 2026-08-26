@@ -284,6 +284,14 @@ export class GameShell {
           }
           break;
         }
+        case 'placeable_broken': {
+          const pl = snap.placeables.find((p) => p.id === ev['placeable_id']);
+          if (pl?.type === 'spike_trap') {
+            // show WHY the trap stopped working: 2s fading remains
+            this.vfx.corpse('/art/placeables/spike-trap-broken_v1_1024.png', toV3(pl.pos, 0), 1.3, 2);
+          }
+          break;
+        }
         case 'status_applied': {
           const target =
             snap.monsters.find((mm) => mm.id === ev['target_id']) ??

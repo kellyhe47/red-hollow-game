@@ -192,6 +192,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     macroMat.alpha = 0.9999; // force the blend path
     macro.material = macroMat;
     macro.isPickable = false;
+    glow.addExcludedMesh(macro); // its emissive is the multiply source, not a light
   }
 
   // Street-dirt approach paths from each tunnel toward the spawn (variety #5).
@@ -373,10 +374,23 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   shaftCage.position.set(14, 13, 45.5);
   shaftCage.material = wallMat;
 
-  // Team spawn pad.
-  const pad = MeshBuilder.CreateCylinder('spawn_pad', { diameter: 5, height: 0.12 }, scene);
+  // Team spawn pad: the asset-track spawn-marker sprite over the deck ring.
+  const pad = MeshBuilder.CreateGround('spawn_pad', { width: 5, height: 5 }, scene);
   pad.position = toV3(COLONY_MAP.teamSpawn, 0.06);
-  pad.material = deckMat;
+  const padSpriteMat = new StandardMaterial('mat_pad_sprite', scene);
+  const padTex = tryTexture(scene, '/art/placeables/spawn-marker_v1_1024.png');
+  if (padTex) {
+    padTex.hasAlpha = true;
+    padSpriteMat.diffuseTexture = padTex;
+    padSpriteMat.useAlphaFromDiffuseTexture = true;
+    const padBump = tryTexture(scene, '/art/placeables/spawn-marker_v1_1024_normal.png');
+    if (padBump) padSpriteMat.bumpTexture = padBump;
+  } else {
+    padSpriteMat.diffuseColor = hex('#54402c');
+  }
+  padSpriteMat.specularColor = Color3.Black();
+  padSpriteMat.maxSimultaneousLights = 8;
+  pad.material = padTex ? padSpriteMat : deckMat;
   const padRing = MeshBuilder.CreateTorus('spawn_ring', { diameter: 5.2, thickness: 0.12 }, scene);
   padRing.position = toV3(COLONY_MAP.teamSpawn, 0.14);
   const padMat = new StandardMaterial('mat_pad_ring', scene);
@@ -489,6 +503,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     decal.material = lostMat;
     decal.setEnabled(false);
     decal.isPickable = false;
+    glow.addExcludedMesh(decal); // dark smoke decal — glow renders it near-white otherwise
     lostMarkers.set(hs.id, decal);
   }
 
