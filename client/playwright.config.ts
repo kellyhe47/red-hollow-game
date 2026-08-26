@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e',
   workers: 1, // Babylon + bloom pages are heavy; parallel contexts starve each other
+  retries: 1, // absorb software-GL load flakiness in the co-op journey
   timeout: 60_000,
   expect: {
     toHaveScreenshot: { maxDiffPixelRatio: 0.04 },

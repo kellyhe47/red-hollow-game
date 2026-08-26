@@ -12,6 +12,15 @@ export type VisualDef =
       tint: string;
     }
   | {
+      /** Conditioned 8-way card set (art/characters/cards/, owner contract).
+       * Falls back to the flat single card until the manifest loads. */
+      kind: 'cardset';
+      character: string;
+      height: number;
+      fallbackUrl: string | null;
+      alphaCutOff?: number;
+    }
+  | {
       kind: 'box';
       size: [number, number, number];
       color: string;
@@ -45,25 +54,33 @@ export class PlaceholderResolver implements VisualResolver {
   }
 }
 
-/** Committed-art catalog: standing cards for heroes/monsters (DEC-026). */
+/** Committed-art catalog: conditioned 8-way card sets for heroes/monsters
+ * (DEC-026 + owner render contract), flat cutouts as their fallback. */
 export class ArtResolver implements VisualResolver {
   private catalog = new Map<string, VisualDef>();
 
   constructor(base = '/art') {
-    const card = (url: string, height: number): VisualDef => ({
-      kind: 'billboard',
-      url: `${base}/${url}`,
+    const cards = (
+      character: string,
+      fallback: string,
+      height: number,
+      alphaCutOff?: number,
+    ): VisualDef => ({
+      kind: 'cardset',
+      character,
       height,
-      tint: '#ffffff',
+      fallbackUrl: `${base}/${fallback}`,
+      alphaCutOff,
     });
-    this.catalog.set('hero/gunslinger', card('characters/gunslinger-card_v1.png', 3.0));
-    this.catalog.set('hero/rancher', card('characters/rancher-card_v1.png', 3.0));
-    this.catalog.set('hero/sawbones', card('characters/sawbones-card_v2.png', 3.1));
-    this.catalog.set('monster/shambler', card('characters/shambler-card_v1.png', 2.7));
-    this.catalog.set('monster/ravager', card('characters/ravager-card_v1.png', 2.1));
-    this.catalog.set('monster/spitter', card('characters/spitter-card_v1.png', 2.7));
-    this.catalog.set('monster/burrower', card('characters/burrower-card_v1.png', 2.2));
-    this.catalog.set('monster/bull_behemoth', card('characters/bull-behemoth-card_v1.png', 4.4));
+    this.catalog.set('hero/gunslinger', cards('gunslinger', 'characters/gunslinger-card_v1.png', 3.0));
+    this.catalog.set('hero/rancher', cards('rancher', 'characters/rancher-card_v1.png', 3.0));
+    this.catalog.set('hero/sawbones', cards('sawbones', 'characters/sawbones-card_v2.png', 3.1));
+    // shambler: painted robe fades at the ground — higher cutoff kills the smudge
+    this.catalog.set('monster/shambler', cards('shambler', 'characters/shambler-card_v1.png', 2.7, 0.08));
+    this.catalog.set('monster/ravager', cards('ravager', 'characters/ravager-card_v1.png', 2.1));
+    this.catalog.set('monster/spitter', cards('spitter', 'characters/spitter-card_v1.png', 2.7));
+    this.catalog.set('monster/burrower', cards('burrower', 'characters/burrower-card_v1.png', 2.2));
+    this.catalog.set('monster/bull_behemoth', cards('bull-behemoth', 'characters/bull-behemoth-card_v1.png', 4.4));
   }
 
   resolve(key: string): VisualDef | null {

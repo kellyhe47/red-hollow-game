@@ -1,0 +1,89 @@
+{
+  "antenna-mast_v2_1024": {
+    "kind": "ground",
+    "feet_y": 1023,
+    "bbox": [
+      150,
+      20,
+      941,
+      1023
+    ]
+  },
+  "barrel-cluster_v1_1024": {
+    "kind": "ground",
+    "feet_y": 941,
+    "bbox": [
+      128,
+      100,
+      894,
+      942
+    ]
+  },
+  "cactus-pot_v1_1024": {
+    "kind": "ground",
+    "feet_y": 955,
+    "bbox": [
+      199,
+      72,
+      803,
+      956
+    ]
+  },
+  "chapel-hab-facade_v1_1024": {
+    "kind": "facade",
+    "bbox": [
+      36,
+      20,
+      997,
+      964
+    ]
+  },
+  "homestead-hab-facade_v1_1024": {
+    "kind": "facade",
+    "bbox": [
+      80,
+      20,
+      961,
+      951
+    ]
+  },
+  "lantern-post_v2_1024": {
+    "kind": "ground",
+    "feet_y": 1023,
+    "bbox": [
+      289,
+      47,
+      731,
+      1023
+    ]
+  },
+  "saloon-hab-facade_v2_1024": {
+    "kind": "facade",
+    "bbox": [
+      80,
+      35,
+      949,
+      952
+    ]
+  },
+  "saloon-sign_v1_1024": {
+    "kind": "ground",
+    "feet_y": 760,
+    "bbox": [
+      111,
+      158,
+      918,
+      760
+    ]
+  },
+  "water-tower_v1_1024": {
+    "kind": "ground",
+    "feet_y": 985,
+    "bbox": [
+      210,
+      46,
+      833,
+      986
+    ]
+  }
+}

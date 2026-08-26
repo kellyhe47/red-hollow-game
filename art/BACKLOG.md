@@ -1,0 +1,45 @@
+# Asset track — backlog & state (owner + planning session)
+
+Split of labor (owner directive, 2026-08-26): the implementation agent builds the game and
+consumes assets through the resolver seam; **this track produces assets in parallel**. The agent
+never blocks on an asset (placeholder fallback stays); we never edit game code. Handoffs happen
+by committing under `art/` + logging in `art/asset-log.csv` + a cross-session ping.
+
+## Done
+- [x] A1 mattes → `art/characters/*-card_*` (33)
+- [x] A2 normal/AO for 4 hab/decking textures · A3 `saloon-planking_v2` · facade `_emissive` masks
+- [x] Card-conditioning pipeline → `art/characters/cards/` (feet manifest, sprite normals, 8-way)
+
+## In flight (local derivations — no Comfy credits)
+- [x] **Prop conditioning** → `art/props/*_normal.png` + `props-manifest.json` (6 ground props,
+      3 facades; feet anchors + sprite normals). DONE 2026-08-26.
+- [x] **VFX sprite pack** → `art/vfx/` (11 sprites: muzzle-flash, hit-spark, explosion core+ring,
+      heal-pulse, slow-ring, respawn-ring, dust-mote, glow-soft, acid-glob, tracer-round).
+      DONE 2026-08-26, eyeball-verified on contact sheet.
+- [x] **Placement/range world-UI** → `art/ui/world/` (ghost-valid/invalid, dashed range-ring,
+      entry-warning pulse R-63, lost-hotspot marker R-12). DONE 2026-08-26.
+- [x] **Env support** → `art/textures/window-strip_v1_1024x256.png` (+`_emissive`; tiles
+      horizontally, seam-verified) for background block skylines; `macro-variation_v1_1024` +
+      `detail-noise_v1_512` tileable FFT maps for A4 anti-tiling overlay mixing.
+      DONE 2026-08-26.
+
+## Queued (Comfy generation — costs credits, run through the existing pipeline contracts)
+- [ ] **Placeable world art** — HANDED OFF to a dedicated Comfy agent 2026-08-26; brief =
+      `docs/comfy-prompts/05-placeables-agent.md` (8 keepers -> art/placeables/, then prop
+      conditioning + log + tick here). Icons exist; world reps are placeholder primitives today.
+- [ ] A5 regen: antenna-mast + lantern-post repaint (painterly, replace cel-shaded outliers) —
+      only the distant-dressing versions; near-camera lamps are engine primitives now.
+- [ ] A6 regen: homestead facade amber-warmth (engine tint is the interim fix).
+- [ ] Bench-driven: any tile the anti-tiling tricks can't save (await agent's T-27 snapshots).
+
+## Waiting on implementation agent
+- [ ] Their asset needs list (requested) — e.g. window-strip texture for background blocks,
+      projectile sprites (acid glob, bullets), placement ghost/zone indicators.
+
+## Rules
+1. Every delivered file: repo-committed, named per convention, logged in `asset-log.csv`
+   (DERIVED rows for local work, full provenance rows for Comfy runs).
+2. Comfy runs follow `docs/comfy-prompts/` contracts (pinned seed, style tail, draft-then-keeper).
+   Credit spend on new *classes* of assets (e.g. placeables) = flag to owner first with a plan.
+3. Verify before delivering: alpha/size checks + a relight or composite proof for anything meant
+   to read 3D.

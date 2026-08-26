@@ -123,6 +123,27 @@ const MANIFEST = [
   'props/water-tower_v1_1024.png',
 ];
 
+// Conditioned character card sets (owner contract): copy the whole tree.
+const CARDS_SRC = path.join(SRC, 'characters/cards');
+if (fs.existsSync(CARDS_SRC)) {
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const sp = path.join(dir, e.name);
+      if (e.isDirectory()) walk(sp);
+      else {
+        const rel = path.relative(SRC, sp);
+        const dp = path.join(DEST, rel);
+        fs.mkdirSync(path.dirname(dp), { recursive: true });
+        if (!fs.existsSync(dp) || fs.statSync(dp).mtimeMs < fs.statSync(sp).mtimeMs) {
+          fs.copyFileSync(sp, dp);
+        }
+      }
+    }
+  };
+  walk(CARDS_SRC);
+  console.log('sync-art: character card sets synced');
+}
+
 let copied = 0;
 let missing = 0;
 for (const rel of MANIFEST) {

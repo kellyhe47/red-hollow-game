@@ -57,6 +57,7 @@ function surfaceMaterial(
   const mat = new StandardMaterial(name, scene);
   mat.diffuseColor = hex(fallback);
   mat.specularColor = new Color3(0.04, 0.03, 0.02);
+  mat.maxSimultaneousLights = 8; // many amber points + hero lanterns
   const tex = tryTexture(scene, `${base}_512.png`);
   if (tex) {
     tex.uScale = u;

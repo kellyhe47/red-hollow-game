@@ -1,0 +1,642 @@
+{
+  "bull-behemoth": {
+    "back": {
+      "feet_y": 867,
+      "bbox": [
+        163,
+        120,
+        875,
+        868
+      ],
+      "px_height": 749,
+      "source": "characters/bull-behemoth-card_v1_back.png"
+    },
+    "back_mirror": {
+      "feet_y": 867,
+      "bbox": [
+        148,
+        120,
+        860,
+        868
+      ],
+      "px_height": 749,
+      "source": "characters/bull-behemoth-card_v1_back.png",
+      "mirrored_from": "back"
+    },
+    "canon": {
+      "feet_y": 845,
+      "bbox": [
+        155,
+        24,
+        923,
+        850
+      ],
+      "px_height": 827,
+      "source": "characters/bull-behemoth-card_v1.png"
+    },
+    "front": {
+      "feet_y": 980,
+      "bbox": [
+        138,
+        27,
+        1023,
+        982
+      ],
+      "px_height": 956,
+      "source": "characters/bull-behemoth-card_v1_front.png"
+    },
+    "threequarter": {
+      "feet_y": 948,
+      "bbox": [
+        0,
+        8,
+        910,
+        952
+      ],
+      "px_height": 945,
+      "source": "characters/bull-behemoth-card_v1_threequarter.png"
+    },
+    "threequarter_mirror": {
+      "feet_y": 948,
+      "bbox": [
+        113,
+        8,
+        1023,
+        952
+      ],
+      "px_height": 945,
+      "source": "characters/bull-behemoth-card_v1_threequarter.png",
+      "mirrored_from": "threequarter"
+    },
+    "facing_map": {
+      "S": "front",
+      "SE": "threequarter",
+      "SW": "threequarter_mirror",
+      "E": "threequarter",
+      "W": "threequarter_mirror",
+      "N": "back",
+      "NE": "back",
+      "NW": "back_mirror"
+    }
+  },
+  "burrower": {
+    "back": {
+      "feet_y": 901,
+      "bbox": [
+        35,
+        89,
+        975,
+        902
+      ],
+      "px_height": 814,
+      "source": "characters/burrower-card_v1_back.png"
+    },
+    "back_mirror": {
+      "feet_y": 901,
+      "bbox": [
+        48,
+        89,
+        988,
+        902
+      ],
+      "px_height": 814,
+      "source": "characters/burrower-card_v1_back.png",
+      "mirrored_from": "back"
+    },
+    "canon": {
+      "feet_y": 911,
+      "bbox": [
+        28,
+        72,
+        948,
+        915
+      ],
+      "px_height": 844,
+      "source": "characters/burrower-card_v1.png"
+    },
+    "front": {
+      "feet_y": 911,
+      "bbox": [
+        28,
+        98,
+        998,
+        912
+      ],
+      "px_height": 815,
+      "source": "characters/burrower-card_v1_front.png"
+    },
+    "threequarter": {
+      "feet_y": 942,
+      "bbox": [
+        41,
+        53,
+        946,
+        947
+      ],
+      "px_height": 895,
+      "source": "characters/burrower-card_v1_threequarter.png"
+    },
+    "threequarter_mirror": {
+      "feet_y": 942,
+      "bbox": [
+        77,
+        53,
+        982,
+        947
+      ],
+      "px_height": 895,
+      "source": "characters/burrower-card_v1_threequarter.png",
+      "mirrored_from": "threequarter"
+    },
+    "facing_map": {
+      "S": "front",
+      "SE": "threequarter",
+      "SW": "threequarter_mirror",
+      "E": "threequarter",
+      "W": "threequarter_mirror",
+      "N": "back",
+      "NE": "back",
+      "NW": "back_mirror"
+    }
+  },
+  "gunslinger": {
+    "back": {
+      "feet_y": 957,
+      "bbox": [
+        160,
+        53,
+        905,
+        958
+      ],
+      "px_height": 906,
+      "source": "characters/gunslinger-card_v1_back.png"
+    },
+    "back_mirror": {
+      "feet_y": 957,
+      "bbox": [
+        118,
+        53,
+        863,
+        958
+      ],
+      "px_height": 906,
+      "source": "characters/gunslinger-card_v1_back.png",
+      "mirrored_from": "back"
+    },
+    "canon": {
+      "feet_y": 988,
+      "bbox": [
+        180,
+        114,
+        824,
+        990
+      ],
+      "px_height": 877,
+      "source": "characters/gunslinger-card_v1.png"
+    },
+    "front": {
+      "feet_y": 1007,
+      "bbox": [
+        159,
+        150,
+        852,
+        1009
+      ],
+      "px_height": 860,
+      "source": "characters/gunslinger-card_v1_front.png"
+    },
+    "threequarter": {
+      "feet_y": 986,
+      "bbox": [
+        253,
+        74,
+        837,
+        988
+      ],
+      "px_height": 915,
+      "source": "characters/gunslinger-card_v1_threequarter.png"
+    },
+    "threequarter_mirror": {
+      "feet_y": 986,
+      "bbox": [
+        186,
+        74,
+        770,
+        988
+      ],
+      "px_height": 915,
+      "source": "characters/gunslinger-card_v1_threequarter.png",
+      "mirrored_from": "threequarter"
+    },
+    "facing_map": {
+      "S": "front",
+      "SE": "threequarter",
+      "SW": "threequarter_mirror",
+      "E": "threequarter",
+      "W": "threequarter_mirror",
+      "N": "back",
+      "NE": "back",
+      "NW": "back_mirror"
+    }
+  },
+  "rancher": {
+    "back": {
+      "feet_y": 973,
+      "bbox": [
+        152,
+        53,
+        875,
+        975
+      ],
+      "px_height": 923,
+      "source": "characters/rancher-card_v1_back.png"
+    },
+    "back_mirror": {
+      "feet_y": 973,
+      "bbox": [
+        148,
+        53,
+        871,
+        975
+      ],
+      "px_height": 923,
+      "source": "characters/rancher-card_v1_back.png",
+      "mirrored_from": "back"
+    },
+    "canon": {
+      "feet_y": 985,
+      "bbox": [
+        329,
+        33,
+        726,
+        988
+      ],
+      "px_height": 956,
+      "source": "characters/rancher-card_v1.png"
+    },
+    "front": {
+      "feet_y": 983,
+      "bbox": [
+        292,
+        57,
+        745,
+        984
+      ],
+      "px_height": 928,
+      "source": "characters/rancher-card_v1_front.png"
+    },
+    "threequarter": {
+      "feet_y": 992,
+      "bbox": [
+        326,
+        40,
+        683,
+        993
+      ],
+      "px_height": 954,
+      "source": "characters/rancher-card_v1_threequarter.png"
+    },
+    "threequarter_mirror": {
+      "feet_y": 992,
+      "bbox": [
+        340,
+        40,
+        697,
+        993
+      ],
+      "px_height": 954,
+      "source": "characters/rancher-card_v1_threequarter.png",
+      "mirrored_from": "threequarter"
+    },
+    "facing_map": {
+      "S": "front",
+      "SE": "threequarter",
+      "SW": "threequarter_mirror",
+      "E": "threequarter",
+      "W": "threequarter_mirror",
+      "N": "back",
+      "NE": "back",
+      "NW": "back_mirror"
+    }
+  },
+  "ravager": {
+    "back": {
+      "feet_y": 891,
+      "bbox": [
+        64,
+        211,
+        993,
+        892
+      ],
+      "px_height": 682,
+      "source": "characters/ravager-card_v1_back.png"
+    },
+    "back_mirror": {
+      "feet_y": 891,
+      "bbox": [
+        30,
+        211,
+        959,
+        892
+      ],
+      "px_height": 682,
+      "source": "characters/ravager-card_v1_back.png",
+      "mirrored_from": "back"
+    },
+    "canon": {
+      "feet_y": 947,
+      "bbox": [
+        67,
+        142,
+        947,
+        952
+      ],
+      "px_height": 811,
+      "source": "characters/ravager-card_v1.png"
+    },
+    "front": {
+      "feet_y": 956,
+      "bbox": [
+        60,
+        120,
+        965,
+        961
+      ],
+      "px_height": 842,
+      "source": "characters/ravager-card_v1_front.png"
+    },
+    "threequarter": {
+      "feet_y": 966,
+      "bbox": [
+        101,
+        245,
+        981,
+        971
+      ],
+      "px_height": 727,
+      "source": "characters/ravager-card_v1_threequarter.png"
+    },
+    "threequarter_mirror": {
+      "feet_y": 966,
+      "bbox": [
+        42,
+        245,
+        922,
+        971
+      ],
+      "px_height": 727,
+      "source": "characters/ravager-card_v1_threequarter.png",
+      "mirrored_from": "threequarter"
+    },
+    "facing_map": {
+      "S": "front",
+      "SE": "threequarter",
+      "SW": "threequarter_mirror",
+      "E": "threequarter",
+      "W": "threequarter_mirror",
+      "N": "back",
+      "NE": "back",
+      "NW": "back_mirror"
+    }
+  },
+  "sawbones": {
+    "back": {
+      "feet_y": 956,
+      "bbox": [
+        138,
+        56,
+        899,
+        956
+      ],
+      "px_height": 901,
+      "source": "characters/sawbones-card_v3_back.png"
+    },
+    "back_mirror": {
+      "feet_y": 956,
+      "bbox": [
+        124,
+        56,
+        885,
+        956
+      ],
+      "px_height": 901,
+      "source": "characters/sawbones-card_v3_back.png",
+      "mirrored_from": "back"
+    },
+    "canon": {
+      "feet_y": 994,
+      "bbox": [
+        294,
+        64,
+        738,
+        996
+      ],
+      "px_height": 933,
+      "source": "characters/sawbones-card_v2.png"
+    },
+    "front": {
+      "feet_y": 963,
+      "bbox": [
+        278,
+        88,
+        704,
+        963
+      ],
+      "px_height": 876,
+      "source": "characters/sawbones-card_v2_front.png"
+    },
+    "threequarter": {
+      "feet_y": 940,
+      "bbox": [
+        286,
+        108,
+        721,
+        941
+      ],
+      "px_height": 834,
+      "source": "characters/sawbones-card_v2_threequarter.png"
+    },
+    "threequarter_mirror": {
+      "feet_y": 940,
+      "bbox": [
+        302,
+        108,
+        737,
+        941
+      ],
+      "px_height": 834,
+      "source": "characters/sawbones-card_v2_threequarter.png",
+      "mirrored_from": "threequarter"
+    },
+    "facing_map": {
+      "S": "front",
+      "SE": "threequarter",
+      "SW": "threequarter_mirror",
+      "E": "threequarter",
+      "W": "threequarter_mirror",
+      "N": "back",
+      "NE": "back",
+      "NW": "back_mirror"
+    }
+  },
+  "shambler": {
+    "back": {
+      "feet_y": 997,
+      "bbox": [
+        45,
+        29,
+        871,
+        998
+      ],
+      "px_height": 970,
+      "source": "characters/shambler-card_v1_back.png"
+    },
+    "back_mirror": {
+      "feet_y": 997,
+      "bbox": [
+        152,
+        29,
+        978,
+        998
+      ],
+      "px_height": 970,
+      "source": "characters/shambler-card_v1_back.png",
+      "mirrored_from": "back"
+    },
+    "canon": {
+      "feet_y": 1023,
+      "bbox": [
+        157,
+        24,
+        920,
+        1023
+      ],
+      "px_height": 1000,
+      "source": "characters/shambler-card_v1.png"
+    },
+    "front": {
+      "feet_y": 1023,
+      "bbox": [
+        110,
+        33,
+        977,
+        1023
+      ],
+      "px_height": 991,
+      "source": "characters/shambler-card_v1_front.png"
+    },
+    "threequarter": {
+      "feet_y": 970,
+      "bbox": [
+        305,
+        32,
+        709,
+        974
+      ],
+      "px_height": 943,
+      "source": "characters/shambler-card_v1_threequarter.png"
+    },
+    "threequarter_mirror": {
+      "feet_y": 970,
+      "bbox": [
+        314,
+        32,
+        718,
+        974
+      ],
+      "px_height": 943,
+      "source": "characters/shambler-card_v1_threequarter.png",
+      "mirrored_from": "threequarter"
+    },
+    "facing_map": {
+      "S": "front",
+      "SE": "threequarter",
+      "SW": "threequarter_mirror",
+      "E": "threequarter",
+      "W": "threequarter_mirror",
+      "N": "back",
+      "NE": "back",
+      "NW": "back_mirror"
+    }
+  },
+  "spitter": {
+    "back": {
+      "feet_y": 935,
+      "bbox": [
+        50,
+        49,
+        871,
+        938
+      ],
+      "px_height": 890,
+      "source": "characters/spitter-card_v1_back.png"
+    },
+    "back_mirror": {
+      "feet_y": 935,
+      "bbox": [
+        152,
+        49,
+        973,
+        938
+      ],
+      "px_height": 890,
+      "source": "characters/spitter-card_v1_back.png",
+      "mirrored_from": "back"
+    },
+    "canon": {
+      "feet_y": 942,
+      "bbox": [
+        157,
+        96,
+        882,
+        946
+      ],
+      "px_height": 851,
+      "source": "characters/spitter-card_v1.png"
+    },
+    "front": {
+      "feet_y": 945,
+      "bbox": [
+        161,
+        106,
+        883,
+        950
+      ],
+      "px_height": 845,
+      "source": "characters/spitter-card_v1_front.png"
+    },
+    "threequarter": {
+      "feet_y": 955,
+      "bbox": [
+        130,
+        50,
+        895,
+        960
+      ],
+      "px_height": 911,
+      "source": "characters/spitter-card_v1_threequarter.png"
+    },
+    "threequarter_mirror": {
+      "feet_y": 955,
+      "bbox": [
+        128,
+        50,
+        893,
+        960
+      ],
+      "px_height": 911,
+      "source": "characters/spitter-card_v1_threequarter.png",
+      "mirrored_from": "threequarter"
+    },
+    "facing_map": {
+      "S": "front",
+      "SE": "threequarter",
+      "SW": "threequarter_mirror",
+      "E": "threequarter",
+      "W": "threequarter_mirror",
+      "N": "back",
+      "NE": "back",
+      "NW": "back_mirror"
+    }
+  }
+}

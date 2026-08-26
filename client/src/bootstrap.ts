@@ -55,6 +55,7 @@ export class GameShell {
       this.scene,
       new ChainResolver([new ArtResolver(), new PlaceholderResolver()]),
       this.env.glow,
+      Math.PI / 2 - this.env.camera.beta, // cards tilt back by the camera pitch
     );
     this.input = new InputController(this.scene, this.env.camera);
     this.input.attach(canvas);
