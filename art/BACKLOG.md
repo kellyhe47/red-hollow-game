@@ -42,6 +42,19 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
 - [ ] A6 regen: homestead facade amber-warmth (engine tint is the interim fix).
 - [ ] Bench-driven: any tile the anti-tiling tricks can't save (await agent's T-27 snapshots).
 
+## Queued — township building set (owner directive 2026-08-26)
+- [x] **Township tiles (Comfy)** — DONE 2026-08-26 (Township Tiles Pipeline agent): all 8
+      keepers committed to `art/textures/` (`<slug>_v1_{1024,512,normal,ao,seamcheck2x2}.png`)
+      per `docs/comfy-prompts/06-township-tiles-agent.md`; seam metrics + provenance in
+      `art/asset-log.csv`; workflow committed as `art/workflows/township_tiles.json`.
+      Fixes the "wooden crate" building read; Lykos township reference.
+- [x] **Building assembly upgrade** — DONE by implementation agent (commit eba0dde): tiered
+      clusters, 4-material walls, stairwell strips, rim bridges, awnings/depot doors, flat rock
+      roofs, masonry tunnel frames. All 8 township slugs wired via fallback chains — Comfy
+      keepers drop in with zero code change. T-27 re-pinned.
+      NOTE: session split — b8 owns environment/sync-art; week8-gamev2-4d owns
+      bootstrap/input/ui/feel/sim. Route accordingly.
+
 ## Waiting on others
 - [x] Agent needs list received + all local parts delivered (drops #2/#3); agent confirms full
       integration + T-27 snapshots re-pinned (2026-08-26). Open on their side: acid-glob /
@@ -53,6 +66,12 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
 - [ ] Owner look review at next build: macro-variation strength (agent keeps current until told).
 - [x] Spitter halo fixed (v2 cards, conditioned set regenerated, 2026-08-26); strict
       shelter-loss swap done by agent.
+
+## Render gotchas (learned in integration)
+- **GlowLayer + dark alpha decals**: near-black emissive materials with opacity textures render
+  near-WHITE through the GlowLayer's include pass (bright ribbons). Fix: glowLayer.addExcludedMesh
+  for any dark ground decal / multiply overlay (agent hit this on lost-hotspot + macro-variation).
+- Cards/blob shadows must always be glow-excluded (halo bug, bench v1).
 
 ## Rules
 1. Every delivered file: repo-committed, named per convention, logged in `asset-log.csv`
