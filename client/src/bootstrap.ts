@@ -14,6 +14,7 @@ import { HEROES, validatePlacementZone, type SimEvent, type StateSnapshot } from
 import { buildEnvironment, toV3, type EnvironmentHandles } from './scene/environment.js';
 import { ArtResolver, ChainResolver, PlaceholderResolver } from './art/resolver.js';
 import { MatchViewBinder } from './view/binder.js';
+import { OccluderFader } from './view/occlusion.js';
 import { InputController } from './input/input.js';
 import { UIController } from './ui/screens.js';
 import { FeelAudio } from './feel/audio.js';
@@ -66,6 +67,11 @@ export class GameShell {
       this.env.glow,
       Math.PI / 2 - this.env.camera.beta, // cards tilt back by the camera pitch
       this.env.camera,
+    );
+    // Township geometry between the locked camera and a character card fades
+    // to a ghost; the card-set silhouette pass covers whatever stays opaque.
+    new OccluderFader(this.scene, this.env.camera, this.env.occluderGroups, () =>
+      this.binder.cardAnchors(),
     );
     this.vfx = new VfxSystem(this.scene);
     this.input = new InputController(this.scene, this.env.camera);

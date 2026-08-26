@@ -8,7 +8,9 @@ import { Scene } from '@babylonjs/core/scene';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Material } from '@babylonjs/core/Materials/material';
+import { Constants } from '@babylonjs/core/Engines/constants';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import '@babylonjs/core/Misc/tools';
@@ -167,6 +169,7 @@ export function makeCardMesh(name: string, scene: Scene, size: number, sub = 48)
  * (clones share the displaced geometry — displacement runs once). */
 export class ReliefCardMeshes {
   private masters = new Map<string, Mesh>();
+  private silhouettes = new Map<string, Mesh>();
 
   constructor(
     private readonly scene: Scene,
@@ -198,6 +201,7 @@ export class ReliefCardMeshes {
     );
     mat.metallic = 0;
     mat.roughness = 1;
+    mat.maxSimultaneousLights = 8; // hero lanterns must win light slots (default 4 drops them)
     mat.backFaceCulling = false;
     mat.emissiveColor = Color3.Black();
     mesh.material = mat;
@@ -209,6 +213,43 @@ export class ReliefCardMeshes {
     }
     mesh.setEnabled(false);
     this.masters.set(key, mesh);
+    return mesh;
+  }
+
+  /** X-ray twin for one view: same displaced shell, flat tinted unlit
+   * material drawn with depth-func GREATER — it appears ONLY on pixels where
+   * the card itself lost the depth test to opaque geometry (occluded), and
+   * auto-hides once the OccluderFader dims that geometry (faded meshes go to
+   * the blend queue and stop writing depth). */
+  silhouetteMaster(
+    character: string,
+    viewName: string,
+    height: number,
+    alphaCutOff: number,
+    tint: Color3,
+  ): Mesh | null {
+    const key = `${character}/${viewName}`;
+    const existing = this.silhouettes.get(key);
+    if (existing) return existing;
+    const base = this.master(character, viewName, height, alphaCutOff);
+    if (!base) return null;
+    const mesh = base.clone(`cardsil_master_${key}`); // shares displaced geometry
+    const mat = new StandardMaterial(`cardsil_${key}`, this.scene);
+    // alpha must come from opacityTexture: with disableLighting the diffuse
+    // sampler is skipped entirely, so alpha-from-diffuse discards every pixel
+    mat.opacityTexture = (base.material as PBRMaterial).albedoTexture;
+    mat.transparencyMode = Material.MATERIAL_ALPHABLEND;
+    mat.alpha = 0.6;
+    mat.disableLighting = true;
+    mat.emissiveColor = tint.scale(1.5); // unlit through dark geometry — needs the push to read
+    mat.diffuseColor = Color3.Black();
+    mat.specularColor = Color3.Black();
+    mat.backFaceCulling = false;
+    mat.disableDepthWrite = true;
+    mat.depthFunction = Constants.GREATER;
+    mesh.material = mat;
+    mesh.setEnabled(false);
+    this.silhouettes.set(key, mesh);
     return mesh;
   }
 }

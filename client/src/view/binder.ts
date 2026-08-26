@@ -21,9 +21,12 @@ import type { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
 import type { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
 import type { HeroState, MonsterState, StateSnapshot } from '@red-hollow/sim';
 import type { VisualDef, VisualResolver } from '../art/resolver.js';
-import { toV3 } from '../scene/environment.js';
+import { toV3, PALETTE } from '../scene/environment.js';
 import { CardLibrary, ReliefCardMeshes, updateSector, type FacingSector } from './card-set.js';
 import { PropCardLibrary } from './prop-cards.js';
+
+/** Hero classes get the lantern-amber x-ray tint; monsters ember-red. */
+const HERO_CHARACTERS = new Set(['gunslinger', 'rancher', 'sawbones']);
 
 interface BoundView {
   root: TransformNode;
@@ -38,6 +41,7 @@ interface BoundView {
   cardSector: FacingSector | null;
   cardViewName: string | null;
   cardViews: Map<string, Mesh> | null;
+  cardSilhouettes: Map<string, Mesh> | null;
   cardHeightPx: Map<string, number> | null;
   lastPos: [number, number] | null;
   legacyCard: boolean;
@@ -120,7 +124,11 @@ export class MatchViewBinder {
     const facingMap = this.library.facingMap(character)!;
     const viewNames = [...new Set(Object.values(facingMap))];
     const cardViews = new Map<string, Mesh>();
+    const cardSilhouettes = new Map<string, Mesh>();
     const cardHeightPx = new Map<string, number>();
+    const silTint = Color3.FromHexString(
+      HERO_CHARACTERS.has(character) ? PALETTE.lanternAmber : PALETTE.emberRed,
+    );
     for (const viewName of viewNames) {
       const masterMesh = this.reliefs.master(character, viewName, height, alphaCutOff);
       const spec = this.library.spec(character, viewName);
@@ -133,6 +141,17 @@ export class MatchViewBinder {
       this.glow?.addExcludedMesh(clone);
       cardViews.set(viewName, clone);
       cardHeightPx.set(viewName, spec.px_height);
+      // x-ray twin: readable silhouette wherever geometry hides the card
+      const silMaster = this.reliefs.silhouetteMaster(character, viewName, height, alphaCutOff, silTint);
+      if (silMaster) {
+        const sil = silMaster.clone(`cardsilclone_${id}_${viewName}`);
+        sil.parent = tilt;
+        sil.position.y = clone.position.y;
+        sil.setEnabled(false);
+        sil.isPickable = false;
+        this.glow?.addExcludedMesh(sil);
+        cardSilhouettes.set(viewName, sil);
+      }
     }
 
     this.addBlobShadow(root, id, height * 0.2);
@@ -150,6 +169,7 @@ export class MatchViewBinder {
       cardSector: null,
       cardViewName: null,
       cardViews,
+      cardSilhouettes,
       cardHeightPx,
       lastPos: null,
       legacyCard: false,
@@ -173,6 +193,9 @@ export class MatchViewBinder {
     const target = view.cardViews.get(viewName);
     if (!target) return;
     for (const [name, mesh] of view.cardViews) mesh.setEnabled(name === viewName);
+    if (view.cardSilhouettes) {
+      for (const [name, mesh] of view.cardSilhouettes) mesh.setEnabled(name === viewName);
+    }
     view.main = target;
     view.cardViewName = viewName;
     view.cardSector = sector;
@@ -216,7 +239,7 @@ export class MatchViewBinder {
     return {
       root, main, hpBar: bar, hpFill: fill, flashUntil: 0, baseTint: Color3.White(),
       cardCharacter: null, cardHeight: 0, cardSector: null, cardViewName: null,
-      cardViews: null, cardHeightPx: null,
+      cardViews: null, cardSilhouettes: null, cardHeightPx: null,
       lastPos: null, legacyCard: false,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       propSprite: def.sprite,
@@ -325,7 +348,7 @@ export class MatchViewBinder {
       root, main, hpBar, hpFill, flashUntil: 0, baseTint,
       cardCharacter: def.kind === 'cardset' ? def.character : null,
       cardHeight: def.kind === 'cardset' ? def.height : 0,
-      cardSector: null, cardViewName: null, cardViews: null, cardHeightPx: null,
+      cardSector: null, cardViewName: null, cardViews: null, cardSilhouettes: null, cardHeightPx: null,
       lastPos: null, legacyCard,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       propSprite: legacyPropSprite,
@@ -342,8 +365,8 @@ export class MatchViewBinder {
   private releaseView(view: BoundView): void {
     for (const m of view.root.getChildMeshes()) {
       const mat = m.material;
-      // card-set clones share cardmat_* masters — leave those entirely alone
-      if (mat && !mat.name.startsWith('cardmat_')) {
+      // card-set clones share cardmat_*/cardsil_* masters — leave those alone
+      if (mat && !mat.name.startsWith('cardmat_') && !mat.name.startsWith('cardsil_')) {
         mat.dispose(true, false); // per-entity material; textures may be shared
       }
     }
@@ -466,7 +489,9 @@ export class MatchViewBinder {
       if (view.flashUntil > now) {
         mat.emissiveColor = new Color3(0.9, 0.85, 0.75);
       } else if (view.cardCharacter && !view.legacyCard) {
-        mat.emissiveColor = Color3.Black();
+        // dim warm floor, not black: a character standing outside every light
+        // pool must still read as a figure (own lantern excludes its card)
+        mat.emissiveColor.set(0.09, 0.065, 0.05);
       } else if (mat.diffuseTexture) {
         mat.emissiveColor = new Color3(1.05, 0.98, 0.9);
       }
@@ -492,6 +517,9 @@ export class MatchViewBinder {
         lamp.intensity = 7;
         lamp.range = 10;
         lamp.parent = view.root;
+        // the lantern lights the cards AROUND the hero; at point-blank range
+        // it blows the hero's own card out to white — exclude it
+        if (view.cardViews) lamp.excludedMeshes.push(...view.cardViews.values());
       }
     }
     for (const m of snapshot.monsters) {
@@ -511,6 +539,22 @@ export class MatchViewBinder {
         this.views.delete(id);
       }
     }
+  }
+
+  /** World points the occluder fade keeps visible — live HEROES only, shin +
+   * mid-card each (a low wall burying the legs still fades). Monsters behind
+   * geometry read via their ember x-ray silhouette instead; fading buildings
+   * for every monster would ghost half the town during a wave. */
+  cardAnchors(): Vector3[] {
+    const pts: Vector3[] = [];
+    for (const view of this.views.values()) {
+      if (!view.cardCharacter || view.legacyCard || !view.root.isEnabled()) continue;
+      if (!HERO_CHARACTERS.has(view.cardCharacter)) continue;
+      const p = view.root.position;
+      pts.push(new Vector3(p.x, p.y + 0.3, p.z));
+      pts.push(new Vector3(p.x, p.y + Math.max(0.8, view.cardHeight * 0.55), p.z));
+    }
+    return pts;
   }
 
   dispose(): void {

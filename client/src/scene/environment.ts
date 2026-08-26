@@ -257,6 +257,9 @@ export interface EnvironmentHandles {
   lostMarkers: Map<string, Mesh>;
   /** Facade emissive swap: inhabited silhouettes vs plain-dark on loss. */
   facadeEmissives: Map<string, { mat: StandardMaterial; inhabited: Texture | null; plain: Texture | null }>;
+  /** Playfield geometry that can hide character cards — fed to OccluderFader,
+   * one group per building so a blocking cluster dims as a unit. */
+  occluderGroups: Mesh[][];
   glow: GlowLayer;
 }
 
@@ -485,6 +488,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
 
   // Hotspot shelters: tiered carved-home clusters; the painted facade with its
   // inhabited window emissive stays the shelter's street face + identity.
+  const occluderGroups: Mesh[][] = [];
   const hotspotBlocks = new Map<string, Mesh[]>();
   const facadeEmissives = new Map<string, { mat: StandardMaterial; inhabited: Texture | null; plain: Texture | null }>();
   for (const hs of COLONY_MAP.hotspots) {
@@ -545,6 +549,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     lantern.range = 16;
 
     hotspotBlocks.set(hs.id, blocks);
+    occluderGroups.push(blocks);
   }
 
   // Playfield clutter homes: built from the SIM's obstacle footprints so the
@@ -552,7 +557,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   // the physics of the space" — owner). Tier jitter stays inside the base.
   for (const ob of COLONY_MAP.obstacles) {
     if (!ob.id.startsWith('home_')) continue;
-    buildCluster(scene, townshipMats, rand, {
+    const clutter = buildCluster(scene, townshipMats, rand, {
       prefix: `clutter_${ob.id}`,
       cx: ob.pos[0],
       cz: ob.pos[1],
@@ -564,6 +569,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
       windowChance: 0.7,
       roofClutter: roofClutterMats,
     });
+    occluderGroups.push(clutter.meshes);
   }
 
   // Background skyline: tiered township clusters carved into the cavern rim,
@@ -617,6 +623,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   const shaftCage = MeshBuilder.CreateBox('lift_cage', { width: 4.4, depth: 4.4, height: 27 }, scene);
   shaftCage.position.set(14, 13, 45.5);
   shaftCage.material = masonry;
+  occluderGroups.push([shaftCage]);
 
   // Team spawn pad: the asset-track spawn-marker sprite over the deck ring.
   const pad = MeshBuilder.CreateGround('spawn_pad', { width: 5, height: 5 }, scene);
@@ -706,6 +713,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     mouth.lookAt(toV3(COLONY_MAP.teamSpawn, 2.1));
     mouth.position.addInPlace(mouth.forward.scale(1.25));
     mouth.material = breachMat ?? mouthMat;
+    occluderGroups.push([frame, mouth]);
 
     // R-63 active-entry pulse: red concentric warning decal (asset track)
     const ring = MeshBuilder.CreatePlane(`marker_${tunnel.id}`, { size: 6.4 }, scene);
@@ -751,5 +759,5 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     lostMarkers.set(hs.id, decal);
   }
 
-  return { camera, tunnelMarkers, hotspotBlocks, lostMarkers, facadeEmissives, glow };
+  return { camera, tunnelMarkers, hotspotBlocks, lostMarkers, facadeEmissives, occluderGroups, glow };
 }
