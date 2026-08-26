@@ -41,6 +41,8 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       only the distant-dressing versions; near-camera lamps are engine primitives now.
 - [ ] A6 regen: homestead facade amber-warmth (engine tint is the interim fix).
 - [ ] Bench-driven: any tile the anti-tiling tricks can't save (await agent's T-27 snapshots).
+- [ ] (low) stone-stairs_v2 candidate: treads read soft at game zoom (b8 in-engine review,
+      2026-08-26, post-T-27 re-pin 30a76c2). No regen requested; revisit only if owner flags it.
 
 ## Queued — township building set (owner directive 2026-08-26)
 - [x] **Township tiles (Comfy)** — DONE 2026-08-26 (Township Tiles Pipeline agent): all 8
