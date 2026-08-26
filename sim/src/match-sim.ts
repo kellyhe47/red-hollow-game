@@ -6,7 +6,7 @@
 import { DEFAULT_CONFIG, levelForXp, xpThresholdForLevel, type SimConfig } from './config/sim-config.js';
 import { COLONY_MAP } from './config/map.js';
 import { waveSpec } from './config/waves.js';
-import { validatePlacementZone } from './placement.js';
+import { buildingFootprints, validatePlacementZone } from './placement.js';
 import { MONSTERS } from './config/monsters.js';
 import { HEROES } from './config/heroes.js';
 import { PLACEABLES } from './config/placeables.js';
@@ -871,6 +871,40 @@ export class MatchSim {
     );
   }
 
+  /** Building collision (owner directive): characters never enter hotspot
+   * footprints. Axis-separated slide — a blocked diagonal keeps its free
+   * component, so movement hugs walls and rounds corners. A character already
+   * inside a footprint (edge cases: knockback, legacy state) is never trapped:
+   * blocking only applies when the move starts outside. */
+  private slideAgainstBuildings(from: Vec2, to: Vec2): Vec2 {
+    const inside = (x: number, y: number) =>
+      buildingFootprints().some(
+        (b) =>
+          Math.abs(x - b.pos[0]) <= b.halfExtents[0] &&
+          Math.abs(y - b.pos[1]) <= b.halfExtents[1],
+      );
+    if (inside(from[0], from[1]) || !inside(to[0], to[1])) return to;
+    if (!inside(to[0], from[1])) return [to[0], from[1]];
+    if (!inside(from[0], to[1])) return [from[0], to[1]];
+    return [from[0], from[1]];
+  }
+
+  /** Large displacements (dash, knockback) sweep in substeps so they carry to
+   * the wall instead of whiffing when the endpoint lands inside a building. */
+  private sweepAgainstBuildings(from: Vec2, to: Vec2, stepLen = 0.5): Vec2 {
+    const dist = distance(from, to);
+    const steps = Math.max(1, Math.ceil(dist / stepLen));
+    let pos: Vec2 = from;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      pos = this.slideAgainstBuildings(pos, [
+        from[0] + (to[0] - from[0]) * t,
+        from[1] + (to[1] - from[1]) * t,
+      ]);
+    }
+    return pos;
+  }
+
   /** Effective stop/attack distance versus a target (hotspots are buildings). */
   private attackReach(monsterType: MonsterType, targetId: string): number {
     const base = MONSTERS[monsterType].attackRange;
@@ -1150,7 +1184,10 @@ export class MatchSim {
       if (d <= stopAt) continue;
       const dir = this.pathOracle.direction(m.pos, targetPos);
       const step = Math.min(m.currentSpeed * dt, d - stopAt);
-      m.pos = [m.pos[0] + dir[0] * step, m.pos[1] + dir[1] * step];
+      m.pos = this.slideAgainstBuildings(m.pos, [
+        m.pos[0] + dir[0] * step,
+        m.pos[1] + dir[1] * step,
+      ]);
       moved++;
     }
     return rec.outcome({ moved });
@@ -1167,7 +1204,11 @@ export class MatchSim {
     const [hx, hy] = COLONY_MAP.halfExtents;
     const nx = hero.pos[0] + (dir[0] / len) * speed * dt;
     const ny = hero.pos[1] + (dir[1] / len) * speed * dt;
-    hero.pos = [Math.max(-hx, Math.min(hx, nx)), Math.max(-hy, Math.min(hy, ny))];
+    const slid = this.slideAgainstBuildings(hero.pos, [nx, ny]);
+    hero.pos = [
+      Math.max(-hx, Math.min(hx, slid[0])),
+      Math.max(-hy, Math.min(hy, slid[1])),
+    ];
     return rec.outcome({ moved: true, pos: hero.pos });
   }
 
@@ -1311,9 +1352,13 @@ export class MatchSim {
         const uy = dir[1] / len;
         const dash = ability.dashDistance ?? 6;
         const [hx, hy] = COLONY_MAP.halfExtents;
+        const dashed = this.sweepAgainstBuildings(hero.pos, [
+          hero.pos[0] + ux * dash,
+          hero.pos[1] + uy * dash,
+        ]);
         hero.pos = [
-          Math.max(-hx, Math.min(hx, hero.pos[0] + ux * dash)),
-          Math.max(-hy, Math.min(hy, hero.pos[1] + uy * dash)),
+          Math.max(-hx, Math.min(hx, dashed[0])),
+          Math.max(-hy, Math.min(hy, dashed[1])),
         ];
         const dmg = Math.round((ability.damage ?? 30) * rankMult);
         const kb = ability.knockback ?? 3;
@@ -1321,7 +1366,9 @@ export class MatchSim {
           const m = st.monsters.get(id);
           if (!m?.alive) continue;
           creditAndDamage(m, dmg);
-          if (m.alive) m.pos = [m.pos[0] + ux * kb, m.pos[1] + uy * kb];
+          if (m.alive) {
+            m.pos = this.sweepAgainstBuildings(m.pos, [m.pos[0] + ux * kb, m.pos[1] + uy * kb]);
+          }
         }
         break;
       }
