@@ -30,7 +30,7 @@ async function stepUntil(page: Page, phase: string, maxSeconds: number): Promise
 }
 
 test('solo journey: title → lobby → planning (buy) → combat → defeat → record → leaderboard → rematch', async ({ page }) => {
-  await page.goto('/?solo=1');
+  await page.goto('/?solo=1&lite=1');
 
   // S1: callsign + host
   await page.getByPlaceholder('your callsign').fill('journey');
@@ -101,14 +101,14 @@ test('co-op: two tabs, join code, shared lobby, combat starts when all ready', a
   const a = await ctxA.newPage();
   const b = await ctxB.newPage();
 
-  await a.goto('/');
+  await a.goto('/?lite=1');
   await a.getByPlaceholder('your callsign').fill('tex');
   await a.getByRole('button', { name: 'Host Game' }).click();
   await expect(a.locator('.lobby-screen')).toBeVisible();
   const code = (await a.locator('.join-code').textContent())!.trim();
   expect(code).toMatch(/^[A-Z0-9]{6}$/);
 
-  await b.goto('/');
+  await b.goto('/?lite=1');
   await b.getByPlaceholder('your callsign').fill('doc');
   await b.getByPlaceholder('ABC123').fill(code);
   await b.getByRole('button', { name: 'Join' }).click();
@@ -120,7 +120,7 @@ test('co-op: two tabs, join code, shared lobby, combat starts when all ready', a
 
   // a bad join code shows the inline error and stays on S1 (wireframe state)
   const c = await ctxB.newPage();
-  await c.goto('/');
+  await c.goto('/?lite=1');
   await c.getByPlaceholder('your callsign').fill('drifter');
   await c.getByPlaceholder('ABC123').fill('ZZZZZZ');
   await c.getByRole('button', { name: 'Join' }).click();

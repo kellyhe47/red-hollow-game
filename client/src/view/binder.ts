@@ -62,9 +62,21 @@ export class MatchViewBinder {
         // reads exactly as painted, unaffected by point lights or glow.
         mat.disableLighting = true;
         mat.emissiveTexture = tex;
-        mat.emissiveColor = new Color3(1.0, 0.95, 0.87);
+        mat.emissiveColor = new Color3(1.18, 1.1, 0.98);
         mat.diffuseColor = Color3.Black();
         this.glow?.addExcludedMesh(main);
+        // soft blob shadow grounds the standee in the scene (art/AUDIT.md #6)
+        const blob = MeshBuilder.CreateDisc(`blob_${id}`, { radius: def.height * 0.22 }, this.scene);
+        blob.rotation.x = Math.PI / 2;
+        blob.position.y = 0.03;
+        const blobMat = new StandardMaterial(`blob_mat_${id}`, this.scene);
+        blobMat.diffuseColor = Color3.Black();
+        blobMat.emissiveColor = Color3.Black();
+        blobMat.specularColor = Color3.Black();
+        blobMat.alpha = 0.42;
+        blob.material = blobMat;
+        blob.parent = root;
+        blob.isPickable = false;
       } else {
         mat.diffuseColor = baseTint;
         mat.emissiveColor = baseTint.scale(0.25);
@@ -154,7 +166,7 @@ export class MatchViewBinder {
       if (view.flashUntil > now) {
         mat.emissiveColor = new Color3(1.6, 1.5, 1.35);
       } else if (mat.diffuseTexture) {
-        mat.emissiveColor = new Color3(1.0, 0.95, 0.87);
+        mat.emissiveColor = new Color3(1.18, 1.1, 0.98);
       }
     };
 

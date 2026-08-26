@@ -2,17 +2,10 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "client",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--workspace", "client"],
-      "port": 5173,
-      "autoPort": true
-    },
-    {
-      "name": "server",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--workspace", "server"],
-      "port": 2567
+      "name": "bench",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/kellyhe/Documents/gauntlet/week8-gamev2 && exec python3 -m http.server 8123 --bind 127.0.0.1"],
+      "port": 8123
     }
   ]
 }

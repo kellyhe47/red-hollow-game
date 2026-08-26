@@ -50,7 +50,7 @@ export class GameShell {
   ) {
     this.engine = engine ?? new Engine(canvas, true, { adaptToDeviceRatio: true });
     this.scene = new Scene(this.engine);
-    this.env = buildEnvironment(this.scene);
+    this.env = buildEnvironment(this.scene, { lite: typeof location !== 'undefined' && new URLSearchParams(location.search).has('lite') });
     this.binder = new MatchViewBinder(
       this.scene,
       new ChainResolver([new ArtResolver(), new PlaceholderResolver()]),
