@@ -67,6 +67,7 @@ export class GameShell {
       this.env.glow,
       Math.PI / 2 - this.env.camera.beta, // cards tilt back by the camera pitch
       this.env.camera,
+      this.env.shadows,
     );
     // Township geometry between the locked camera and a character card fades
     // to a ghost; the card-set silhouette pass covers whatever stays opaque.

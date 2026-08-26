@@ -19,6 +19,7 @@ import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
 import type { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
+import type { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import type { HeroState, MonsterState, StateSnapshot } from '@red-hollow/sim';
 import type { VisualDef, VisualResolver } from '../art/resolver.js';
 import { toV3, PALETTE } from '../scene/environment.js';
@@ -30,6 +31,10 @@ const HERO_CHARACTERS = new Set(['gunslinger', 'rancher', 'sawbones']);
 
 interface BoundView {
   root: TransformNode;
+  /** Card hanger under root: motion bob/sway animates here so the blob
+   * shadow and hp bar (parented to root) stay put. */
+  tilt: TransformNode | null;
+  bobWeight: number;
   main: Mesh;
   hpBar: Mesh | null;
   hpFill: Mesh | null;
@@ -71,6 +76,8 @@ export class MatchViewBinder {
     /** Camera pitch below horizontal (radians): cards tilt back by this. */
     private readonly cameraPitch = 0,
     private readonly camera: ArcRotateCamera | null = null,
+    /** Key-light shadow map: card clones register as casters (null = lite). */
+    private readonly shadows: ShadowGenerator | null = null,
   ) {
     this.library = new CardLibrary(scene);
     this.props = new PropCardLibrary(scene);
@@ -139,6 +146,7 @@ export class MatchViewBinder {
       clone.setEnabled(false);
       clone.isPickable = false;
       this.glow?.addExcludedMesh(clone);
+      this.shadows?.addShadowCaster(clone, false); // silhouette twins never cast
       cardViews.set(viewName, clone);
       cardHeightPx.set(viewName, spec.px_height);
       // x-ray twin: readable silhouette wherever geometry hides the card
@@ -159,6 +167,8 @@ export class MatchViewBinder {
 
     const view: BoundView = {
       root,
+      tilt,
+      bobWeight: 0,
       main: cardViews.values().next().value ?? MeshBuilder.CreatePlane(`card_${id}_none`, { size: 0.01 }, this.scene),
       hpBar: bar,
       hpFill: fill,
@@ -237,7 +247,8 @@ export class MatchViewBinder {
     }
 
     return {
-      root, main, hpBar: bar, hpFill: fill, flashUntil: 0, baseTint: Color3.White(),
+      root, tilt: null, bobWeight: 0,
+      main, hpBar: bar, hpFill: fill, flashUntil: 0, baseTint: Color3.White(),
       cardCharacter: null, cardHeight: 0, cardSector: null, cardViewName: null,
       cardViews: null, cardSilhouettes: null, cardHeightPx: null,
       lastPos: null, legacyCard: false,
@@ -345,7 +356,8 @@ export class MatchViewBinder {
     }
 
     return {
-      root, main, hpBar, hpFill, flashUntil: 0, baseTint,
+      root, tilt: null, bobWeight: 0,
+      main, hpBar, hpFill, flashUntil: 0, baseTint,
       cardCharacter: def.kind === 'cardset' ? def.character : null,
       cardHeight: def.kind === 'cardset' ? def.height : 0,
       cardSector: null, cardViewName: null, cardViews: null, cardSilhouettes: null, cardHeightPx: null,
@@ -364,6 +376,7 @@ export class MatchViewBinder {
    * monster must never dispose them (that froze the render loop). */
   private releaseView(view: BoundView): void {
     for (const m of view.root.getChildMeshes()) {
+      this.shadows?.removeShadowCaster(m); // no-op for meshes never registered
       const mat = m.material;
       // card-set clones share cardmat_*/cardsil_* masters — leave those alone
       if (mat && !mat.name.startsWith('cardmat_') && !mat.name.startsWith('cardsil_')) {
@@ -454,6 +467,24 @@ export class MatchViewBinder {
           view.propHeight,
         );
       }
+      // motion bob (visual only): striding cards rise/sway with each step so
+      // movement reads as gait, not a glide — animated on the tilt hanger so
+      // the blob shadow and hp bar stay grounded
+      if (view.tilt) {
+        const last = view.lastPos;
+        const movingNow =
+          alive && !!last && Math.hypot(pos[0] - last[0], pos[1] - last[1]) > 0.015;
+        view.bobWeight += ((movingNow ? 1 : 0) - view.bobWeight) * 0.25;
+        if (view.bobWeight > 0.01) {
+          const phase = now * Math.PI * 2 * 2.6; // ~2.6 strides/sec
+          view.tilt.position.y = Math.abs(Math.sin(phase)) * 0.05 * view.cardHeight * view.bobWeight;
+          view.tilt.rotation.z = Math.sin(phase * 0.5) * 0.05 * view.bobWeight;
+        } else {
+          view.tilt.position.y = 0;
+          view.tilt.rotation.z = 0;
+        }
+      }
+
       view.root.position = toV3(pos, 0);
       // attack punch: half-sine offset so the card kicks and settles back
       if (view.punchDur > 0) {
@@ -511,15 +542,23 @@ export class MatchViewBinder {
       // heroes carry a lantern: warm point light that relights the
       // normal-mapped cards around them ("hold the lantern line")
       const view = this.views.get(hero.id);
-      if (view && !this.scene.getLightByName(`hero_lantern_${hero.id}`)) {
-        const lamp = new PointLight(`hero_lantern_${hero.id}`, new Vector3(0, 2.2, -0.9), this.scene);
-        lamp.diffuse = Color3.FromHexString('#ffb347');
-        lamp.intensity = 7;
-        lamp.range = 10;
-        lamp.parent = view.root;
-        // the lantern lights the cards AROUND the hero; at point-blank range
-        // it blows the hero's own card out to white — exclude it
-        if (view.cardViews) lamp.excludedMeshes.push(...view.cardViews.values());
+      if (view) {
+        let lamp = this.scene.getLightByName(`hero_lantern_${hero.id}`) as PointLight | null;
+        if (!lamp) {
+          lamp = new PointLight(`hero_lantern_${hero.id}`, new Vector3(0, 2.2, -0.9), this.scene);
+          lamp.diffuse = Color3.FromHexString('#ffb347');
+          lamp.intensity = 7;
+          lamp.range = 10;
+        }
+        // (re)bind on rebuild too (rematch, legacy upgrade): a lamp parented
+        // to a disposed root stops following, and stale exclusions bring back
+        // the point-blank white blowout on the hero's own card
+        if (lamp.parent !== view.root) {
+          lamp.parent = view.root;
+          lamp.excludedMeshes.length = 0;
+          // the lantern lights the cards AROUND the hero, never its own card
+          if (view.cardViews) lamp.excludedMeshes.push(...view.cardViews.values());
+        }
       }
     }
     for (const m of snapshot.monsters) {

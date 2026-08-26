@@ -12,6 +12,8 @@ import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
+import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
+import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
@@ -165,6 +167,7 @@ function buildCluster(
     box.material =
       t === 0 && o.street ? mats.lintel : mats.walls[Math.floor(rand() * mats.walls.length)]!;
     box.isPickable = false;
+    box.receiveShadows = true; // card shadows land on walls, not just the ground
     meshes.push(box);
 
     // window band on upper tiers
@@ -260,6 +263,8 @@ export interface EnvironmentHandles {
   /** Playfield geometry that can hide character cards — fed to OccluderFader,
    * one group per building so a blocking cluster dims as a unit. */
   occluderGroups: Mesh[][];
+  /** Key-light shadow map for character cards (null in lite mode). */
+  shadows: ShadowGenerator | null;
   glow: GlowLayer;
 }
 
@@ -305,6 +310,19 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   key.intensity = 0.55;
   key.diffuse = hex('#c9925a');
   key.specular = Color3.Black();
+
+  // Character cards cast a soft directional shadow from the key light —
+  // the contact blob alone reads as floating; a cast shadow grounds the
+  // figure in the 3D space (dimensionality pass). Casters are registered by
+  // the binder; transparencyShadow keys the shadow off each card's alpha.
+  let shadows: ShadowGenerator | null = null;
+  if (!opts.lite) {
+    key.autoCalcShadowZBounds = true;
+    shadows = new ShadowGenerator(1024, key);
+    shadows.transparencyShadow = true;
+    shadows.usePercentageCloserFiltering = true;
+    shadows.setDarkness(0.55); // warm scene: shadows dim, never black
+  }
 
   // Opposing fill so cluster faces angled away from the key don't fall to
   // black — dimmer and cooler-amber to keep the key's shaping legible.
@@ -396,6 +414,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     strip.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
     strip.material = pathMat;
     strip.isPickable = false;
+    strip.receiveShadows = true; // streets overlay the ground — they must catch card shadows too
   }
 
   // Rock dome: the sky IS the cavern (no horizon, no sky, no natural light).
@@ -642,6 +661,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   padSpriteMat.specularColor = Color3.Black();
   padSpriteMat.maxSimultaneousLights = 8;
   pad.material = padTex ? padSpriteMat : deckMat;
+  pad.receiveShadows = true;
   const padRing = MeshBuilder.CreateTorus('spawn_ring', { diameter: 5.2, thickness: 0.12 }, scene);
   padRing.position = toV3(COLONY_MAP.teamSpawn, 0.14);
   const padMat = new StandardMaterial('mat_pad_ring', scene);
@@ -759,5 +779,5 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     lostMarkers.set(hs.id, decal);
   }
 
-  return { camera, tunnelMarkers, hotspotBlocks, lostMarkers, facadeEmissives, occluderGroups, glow };
+  return { camera, tunnelMarkers, hotspotBlocks, lostMarkers, facadeEmissives, occluderGroups, shadows, glow };
 }
