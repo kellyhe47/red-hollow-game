@@ -197,7 +197,8 @@ html, body {
 .slot {
   position: relative; width: 54px; height: 54px;
   border: 1px solid var(--sienna); border-radius: 5px;
-  background: rgba(28, 15, 7, 0.95); overflow: hidden;
+  background: rgba(28, 15, 7, 0.95) url('/art/ui/slot-frame_v2_96x96.png') center/cover;
+  overflow: hidden;
 }
 .slot img { width: 100%; height: 100%; }
 .slot .keycap {

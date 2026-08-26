@@ -56,14 +56,14 @@ export class ArtResolver implements VisualResolver {
       height,
       tint: '#ffffff',
     });
-    this.catalog.set('hero/gunslinger', card('characters/gunslinger-canon_v1.png', 2.4));
-    this.catalog.set('hero/rancher', card('characters/rancher-canon_v1.png', 2.4));
-    this.catalog.set('hero/sawbones', card('characters/sawbones-canon_v2.png', 2.5));
-    this.catalog.set('monster/shambler', card('characters/shambler-canon_v1.png', 2.1));
-    this.catalog.set('monster/ravager', card('characters/ravager-canon_v1.png', 1.7));
-    this.catalog.set('monster/spitter', card('characters/spitter-canon_v1.png', 2.1));
-    this.catalog.set('monster/burrower', card('characters/burrower-canon_v1.png', 1.8));
-    this.catalog.set('monster/bull_behemoth', card('characters/bull-behemoth-canon_v1.png', 3.6));
+    this.catalog.set('hero/gunslinger', card('characters/gunslinger-canon_v1.png', 3.0));
+    this.catalog.set('hero/rancher', card('characters/rancher-canon_v1.png', 3.0));
+    this.catalog.set('hero/sawbones', card('characters/sawbones-canon_v2.png', 3.1));
+    this.catalog.set('monster/shambler', card('characters/shambler-canon_v1.png', 2.7));
+    this.catalog.set('monster/ravager', card('characters/ravager-canon_v1.png', 2.1));
+    this.catalog.set('monster/spitter', card('characters/spitter-canon_v1.png', 2.7));
+    this.catalog.set('monster/burrower', card('characters/burrower-canon_v1.png', 2.2));
+    this.catalog.set('monster/bull_behemoth', card('characters/bull-behemoth-canon_v1.png', 4.4));
   }
 
   resolve(key: string): VisualDef | null {

@@ -150,7 +150,18 @@ export class UIController {
   }
 
   toast(text: string, kind: 'danger' | 'info' = 'danger'): void {
+    // Collapse duplicates and cap the stack — event bursts must not wall the screen.
+    const existing = [...this.toasts.children] as HTMLElement[];
+    const dup = existing.find((t) => t.dataset.text === text);
+    if (dup) {
+      const n = Number(dup.dataset.count ?? 1) + 1;
+      dup.dataset.count = String(n);
+      dup.innerHTML = `${text} <b>×${n}</b>`;
+      return;
+    }
+    while (this.toasts.children.length >= 4) this.toasts.firstChild?.remove();
     const t = el('div', `toast ${kind === 'info' ? 'info' : ''}`, text);
+    t.dataset.text = text;
     this.toasts.appendChild(t);
     setTimeout(() => t.remove(), 3200);
   }

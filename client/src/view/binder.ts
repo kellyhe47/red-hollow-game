@@ -9,6 +9,7 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
 import type { StateSnapshot } from '@red-hollow/sim';
 import type { VisualDef, VisualResolver } from '../art/resolver.js';
 import { toV3 } from '../scene/environment.js';
@@ -28,6 +29,7 @@ export class MatchViewBinder {
   constructor(
     private readonly scene: Scene,
     private readonly resolver: VisualResolver,
+    private readonly glow: GlowLayer | null = null,
   ) {}
 
   private buildView(id: string, key: string, withHpBar: boolean): BoundView {
@@ -44,7 +46,9 @@ export class MatchViewBinder {
         { width: def.height * 0.62, height: def.height },
         this.scene,
       );
-      main.billboardMode = Mesh.BILLBOARDMODE_Y;
+      // Full-facing billboard: at the tilted-iso angle a Y-only card
+      // foreshortens badly; facing the camera reads like a 2.5D standee.
+      main.billboardMode = Mesh.BILLBOARDMODE_ALL;
       main.position.y = def.height / 2 + 0.05;
       baseTint = Color3.FromHexString(def.tint);
       if (def.url) {
@@ -54,8 +58,13 @@ export class MatchViewBinder {
         tex.hasAlpha = true;
         mat.diffuseTexture = tex;
         mat.useAlphaFromDiffuseTexture = true;
-        mat.diffuseColor = Color3.White();
-        mat.emissiveColor = new Color3(0.32, 0.26, 0.2); // readable in lantern dark
+        // Painted standing cards render unlit at a warm exposure so the art
+        // reads exactly as painted, unaffected by point lights or glow.
+        mat.disableLighting = true;
+        mat.emissiveTexture = tex;
+        mat.emissiveColor = new Color3(1.0, 0.95, 0.87);
+        mat.diffuseColor = Color3.Black();
+        this.glow?.addExcludedMesh(main);
       } else {
         mat.diffuseColor = baseTint;
         mat.emissiveColor = baseTint.scale(0.25);
@@ -143,9 +152,9 @@ export class MatchViewBinder {
       }
       const mat = view.main.material as StandardMaterial;
       if (view.flashUntil > now) {
-        mat.emissiveColor = new Color3(0.95, 0.9, 0.82);
+        mat.emissiveColor = new Color3(1.6, 1.5, 1.35);
       } else if (mat.diffuseTexture) {
-        mat.emissiveColor = new Color3(0.32, 0.26, 0.2);
+        mat.emissiveColor = new Color3(1.0, 0.95, 0.87);
       }
     };
 

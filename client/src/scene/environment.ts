@@ -93,7 +93,7 @@ export function buildEnvironment(scene: Scene): EnvironmentHandles {
     'camera',
     -Math.PI / 2, // looking north
     (26 * Math.PI) / 180, // beta from vertical → ~64° down from horizontal
-    34,
+    26,
     Vector3.Zero(),
     scene,
   );

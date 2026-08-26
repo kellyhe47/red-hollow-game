@@ -1,0 +1,10 @@
+[
+  {
+    "name": "tex & doc",
+    "members": [
+      "doc",
+      "tex"
+    ],
+    "wave_reached": 1
+  }
+]

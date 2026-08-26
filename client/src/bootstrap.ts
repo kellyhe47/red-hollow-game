@@ -54,6 +54,7 @@ export class GameShell {
     this.binder = new MatchViewBinder(
       this.scene,
       new ChainResolver([new ArtResolver(), new PlaceholderResolver()]),
+      this.env.glow,
     );
     this.input = new InputController(this.scene, this.env.camera);
     this.input.attach(canvas);

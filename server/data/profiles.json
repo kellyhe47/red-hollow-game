@@ -1,0 +1,22 @@
+{
+  "tex": {
+    "accountId": "tex",
+    "lifetimeXp": 0,
+    "level": 1,
+    "skillPoints": 0,
+    "abilities": {
+      "Q": 0,
+      "E": 0
+    }
+  },
+  "doc": {
+    "accountId": "doc",
+    "lifetimeXp": 10,
+    "level": 1,
+    "skillPoints": 0,
+    "abilities": {
+      "Q": 0,
+      "E": 0
+    }
+  }
+}

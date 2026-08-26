@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PNG } from 'pngjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../..');
@@ -109,6 +110,31 @@ const MANIFEST = [
   'props/water-tower_v1_1024.png',
 ];
 
+// Canon standing cards ship as RGB paintings on a smooth light backdrop
+// (no alpha). Key the backdrop out here — row-adaptive background estimate
+// from the edge columns, alpha by color distance — so the cards billboard
+// cleanly (DEC-026). Committed originals are never modified.
+function keyCard(srcBuf) {
+  const png = PNG.sync.read(srcBuf);
+  const { width, height, data } = png;
+  const edge = 8;
+  for (let y = 0; y < height; y++) {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (const x of [...Array(edge).keys(), ...Array.from({ length: edge }, (_, i) => width - 1 - i)]) {
+      const i = (y * width + x) * 4;
+      r += data[i]; g += data[i + 1]; b += data[i + 2]; n++;
+    }
+    r /= n; g /= n; b /= n;
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const d = Math.hypot(data[i] - r, data[i + 1] - g, data[i + 2] - b);
+      const t = Math.min(1, Math.max(0, (d - 16) / 30));
+      data[i + 3] = Math.round(255 * t * t * (3 - 2 * t)); // smoothstep
+    }
+  }
+  return PNG.sync.write(png);
+}
+
 let copied = 0;
 let missing = 0;
 for (const rel of MANIFEST) {
@@ -122,7 +148,11 @@ for (const rel of MANIFEST) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const srcStat = fs.statSync(src);
   if (fs.existsSync(dest) && fs.statSync(dest).mtimeMs >= srcStat.mtimeMs) continue;
-  fs.copyFileSync(src, dest);
+  if (rel.includes('-canon_')) {
+    fs.writeFileSync(dest, keyCard(fs.readFileSync(src)));
+  } else {
+    fs.copyFileSync(src, dest);
+  }
   copied++;
 }
 console.log(`sync-art: ${copied} copied, ${missing} missing, ${MANIFEST.length} total`);
