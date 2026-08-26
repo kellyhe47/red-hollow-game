@@ -314,6 +314,26 @@ export class GameShell {
           }
           break;
         }
+        case 'monster_attacked': {
+          if (ev['monster_type'] === 'spitter') {
+            const m = snap.monsters.find((mm) => mm.id === ev['monster_id']);
+            const targetId = ev['target_id'] as string;
+            const target =
+              snap.heroes.find((h) => h.id === targetId)?.pos ??
+              snap.hotspots.find((h) => h.id === targetId)?.pos ??
+              snap.placeables.find((p) => p.id === targetId)?.pos;
+            if (m && target) {
+              this.vfx.stretched('acid-glob', toV3(m.pos, 1.4), toV3(target, 1.0), 0.6, 0.22);
+              this.vfx.spawn('acid-glob', toV3(target, 1.0), { scale: 0.9, life: 0.3 });
+            }
+          }
+          break;
+        }
+        case 'med_pulse': {
+          const pl = snap.placeables.find((p) => p.id === ev['placeable_id']);
+          if (pl) this.vfx.spawn('heal-pulse', toV3(pl.pos, 0.3), { scale: 2.2, life: 0.8, growth: 3.6, flat: true });
+          break;
+        }
         case 'hero_respawned': {
           const h = snap.heroes.find((hh) => hh.id === ev['hero_id']);
           if (h) this.vfx.spawn('respawn-ring', toV3(h.pos, 0.15), { scale: 2.4, life: 0.8, growth: 2.0, flat: true });
@@ -397,6 +417,14 @@ export class GameShell {
       const light = this.scene.getLightByName(`light_${hs.id}`);
       if (light) light.setEnabled(hs.civilians > 0);
       this.env.lostMarkers.get(hs.id)?.setEnabled(hs.civilians === 0); // R-12 marking
+      // strict swap: civilian silhouettes vanish and windows go dark on loss
+      const fac = this.env.facadeEmissives.get(hs.id);
+      if (fac) {
+        const lost = hs.civilians === 0;
+        const wanted = lost ? fac.plain : (fac.inhabited ?? fac.plain);
+        if (fac.mat.emissiveTexture !== wanted) fac.mat.emissiveTexture = wanted;
+        fac.mat.emissiveColor = lost ? Color3.FromHexString('#241209') : Color3.FromHexString('#ffb347');
+      }
     }
   }
 

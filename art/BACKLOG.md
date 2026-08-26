@@ -40,9 +40,14 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
 - [ ] A6 regen: homestead facade amber-warmth (engine tint is the interim fix).
 - [ ] Bench-driven: any tile the anti-tiling tricks can't save (await agent's T-27 snapshots).
 
-## Waiting on implementation agent
-- [ ] Their asset needs list (requested) — e.g. window-strip texture for background blocks,
-      projectile sprites (acid glob, bullets), placement ghost/zone indicators.
+## Waiting on others
+- [x] Agent needs list received + all local parts delivered (drops #2/#3); agent confirms full
+      integration + T-27 snapshots re-pinned (2026-08-26). Open on their side: acid-glob /
+      heal-pulse event wiring; strict inhabited->dark texture swap on shelter loss (currently
+      emissive dimming — owner review to decide).
+- [ ] Placeables Comfy agent: 8 keepers -> art/placeables/ (resolver seam ready).
+- [ ] Owner look review at next build: shelter-loss read (dimming vs silhouettes-gone), spitter
+      card warmth, macro-variation strength.
 
 ## Rules
 1. Every delivered file: repo-committed, named per convention, logged in `asset-log.csv`

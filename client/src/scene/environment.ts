@@ -85,6 +85,8 @@ export interface EnvironmentHandles {
   hotspotBlocks: Map<string, Mesh[]>;
   /** R-12 lost-shelter smoke-ring decals, keyed by hotspot id. */
   lostMarkers: Map<string, Mesh>;
+  /** Facade emissive swap: inhabited silhouettes vs plain-dark on loss. */
+  facadeEmissives: Map<string, { mat: StandardMaterial; inhabited: Texture | null; plain: Texture | null }>;
   glow: GlowLayer;
 }
 
@@ -254,6 +256,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   // Hotspot shelters: stacked Lykos colony blocks + painted facade with the
   // derived window-emissive mask (AUDIT plan #1 — the single biggest step).
   const hotspotBlocks = new Map<string, Mesh[]>();
+  const facadeEmissives = new Map<string, { mat: StandardMaterial; inhabited: Texture | null; plain: Texture | null }>();
   for (const hs of COLONY_MAP.hotspots) {
     const blocks: Mesh[] = [];
     const [hw, hd] = hs.halfExtents;
@@ -294,14 +297,16 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     }
     const facadeBump = facadeName ? tryTexture(scene, `/art/props/${facadeName}_1024_normal.png`) : null;
     if (facadeBump) facadeMat.bumpTexture = facadeBump;
-    const emissive = facadeName
-      ? (tryTexture(scene, `/art/props/${facadeName}_emissive_inhabited.png`) ??
-         tryTexture(scene, `/art/props/${facadeName}_emissive.png`))
+    const inhabitedTex = facadeName
+      ? tryTexture(scene, `/art/props/${facadeName}_emissive_inhabited.png`)
       : null;
+    const plainTex = facadeName ? tryTexture(scene, `/art/props/${facadeName}_emissive.png`) : null;
+    const emissive = inhabitedTex ?? plainTex;
     if (emissive) {
       facadeMat.emissiveTexture = emissive;
       facadeMat.emissiveColor = hex(PALETTE.lanternAmber);
     }
+    facadeEmissives.set(hs.id, { mat: facadeMat, inhabited: inhabitedTex, plain: plainTex });
     facade.material = facadeMat;
     blocks.push(facade);
 
@@ -487,5 +492,5 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     lostMarkers.set(hs.id, decal);
   }
 
-  return { camera, tunnelMarkers, hotspotBlocks, lostMarkers, glow };
+  return { camera, tunnelMarkers, hotspotBlocks, lostMarkers, facadeEmissives, glow };
 }

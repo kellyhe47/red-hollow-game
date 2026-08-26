@@ -8,9 +8,11 @@ How to run and playtest The Red Hollow locally on the web stack (Babylon.js clie
 npm run dev --workspace client
 ```
 
-Open the printed Vite URL. HOST from the title screen auto-creates a 1-player in-browser match
-(the sim runs client-side for solo per R-50); no Colyseus server needed. This is the fastest
-loop for combat feel, UI, and art checks.
+Open the printed Vite URL. HOST from the title screen prefers a server room when the game
+server is reachable; with no server running it falls back to a 1-player in-browser match
+(the sim runs client-side for solo per R-50). Append `?solo=1` to force the in-browser
+authority, and `?lite=1` to skip post-processing/glow (weak GPUs, functional tests). This
+is the fastest loop for combat feel, UI, and art checks.
 
 ## Local co-op (2–4 players, one machine)
 

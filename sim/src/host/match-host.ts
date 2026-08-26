@@ -200,7 +200,7 @@ export class MatchHost {
           this.execute(this.sim.turretTick(t.id));
         }
       }
-      this.sim.tickMedStations(dt);
+      this.execute(this.sim.tickMedStations(dt));
       this.sim.tickHeroRegen(dt);
       this.execute(this.sim.tickRespawns(COLONY_MAP.teamSpawn));
       this.execute(this.sim.settleDeaths());

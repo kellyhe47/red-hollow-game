@@ -1,5 +1,32 @@
 # The Red Hollow — implementation run state (web rebuild, DEC-027)
 
+## STATUS (implementing agent, 2026-08-26)
+
+**All 31 golden fixtures green** (`npm test --workspace sim`, 48 sim tests total incl.
+runtime/host suites). Client NullEngine tests + 5 Playwright e2e green (solo journey
+S1→S6→S7→rematch, 2-context co-op vs local Colyseus, pinned title/combat snapshots,
+layout/font/hit-test gates). Verified by hand in-browser: solo full loop; 2-tab co-op
+to defeat with party leaderboard entry + rematch (classes retained, profiles persist).
+
+| Ticket | State |
+|---|---|
+| T-01..T-09 (sim + adapter) | done — fixtures green |
+| T-10 host loop, T-15 cadence, T-17 spawning, T-18 movement | done (spawning gained config-tunable staggered batches — see T-14 note) |
+| T-11 netcode (local co-op, join codes, rematch, disconnects) | done |
+| T-12 screens S1–S7 + states | done (HTML/CSS overlay UI, not Babylon GUI — deliberate) |
+| T-13 asset seam + Lantern Deep + feel | done (audio is synthesized WebAudio — no asset dependency) |
+| T-14 balance | first pass done — see `tools/balance-probe/FINDINGS.md` addendum; human playtest still owed (R-06) |
+| T-16/T-19/T-22..T-26 shell | done |
+| T-27 visual gate | done — Playwright snapshots pinned; re-pin after visual changes with `npm run test:e2e:update --workspace client` |
+| **T-20 deploy** | **owner-gated** — local co-op verified; needs owner call on hosts + public URL |
+
+Notable deviations (all within BOARD "defaults you may restructure"):
+- UI is an HTML/CSS overlay (Playwright-friendly, faster than Babylon GUI); no game rules in it (T-10 invariant test honored).
+- Solo offline runs record to a localStorage leaderboard; server runs record to the server JSON store. S7 shows whichever authority is active.
+- `SimConfig.spawnBatchSize/spawnBatchIntervalSeconds` (5 / 7s): waves release in batches; wave completes only when the spawn queue is drained AND the last living monster dies. Colony scaled to 44-unit half-extents. Both were required to reproduce the C# probe findings' shape (see FINDINGS addendum).
+- Owner art-track directives (cross-session, 2026-08-26) are integrated: conditioned 8-way character card sets (feet pivot, camera-pitch back-tilt, sprite normals), VFX pack, world-UI decals, window-strip skyline, breach mouths, anti-tiling maps.
+
+
 Machine-readable board: `run/tickets.json` (scope, acceptance criteria, owned R-ids, graded G-ids, deps).
 Coverage assertion: `python3 run/coverage_check.py` — reads R-ids from `docs/PRD.md` and G-ids from
 `eval/golden/` at run time; fails if any requirement is unowned, any fixture ungraded, or any ticket

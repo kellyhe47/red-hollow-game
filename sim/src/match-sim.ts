@@ -1129,6 +1129,7 @@ export class MatchSim {
       return rec.outcome({ attacked: false, reason: 'invalid_target' });
     }
     m.lastAttackAt = st.simElapsed;
+    rec.emit({ type: 'monster_attacked', monster_id: m.id, monster_type: m.type, target_id: m.targetId });
     return rec.outcome({ attacked: true, target_id: m.targetId });
   }
 
@@ -1184,11 +1185,18 @@ export class MatchSim {
       if (!pl.exists || pl.type !== 'med_station') continue;
       const rate = PLACEABLES.med_station.healPerSecond!;
       const radius = PLACEABLES.med_station.healRadius!;
+      let healed = false;
       for (const hero of st.heroes.values()) {
         if (!hero.alive || hero.hp >= hero.maxHp) continue;
         if (distance(hero.pos, pl.pos) <= radius) {
           hero.hp = Math.min(hero.maxHp, hero.hp + rate * dt);
+          healed = true;
         }
+      }
+      // sparse pulse event (~1/s per station) for the heal-pulse feel sprite
+      if (healed && (pl.lastFiredAt === null || st.simElapsed - pl.lastFiredAt >= 1)) {
+        pl.lastFiredAt = st.simElapsed;
+        rec.emit({ type: 'med_pulse', placeable_id: pl.id });
       }
     }
     return rec.outcome({});
