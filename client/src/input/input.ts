@@ -1,0 +1,86 @@
+// R-30 controls: WASD move (W is movement only), hero faces the mouse cursor,
+// SPACE basic attack, Q/E abilities. Mouse buttons stay free for UI — during
+// planning, left-click IS UI (ghost placement, T-24).
+
+import '@babylonjs/core/Culling/ray'; // side-effect: enables scene.createPickingRay
+import { Scene } from '@babylonjs/core/scene';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Plane } from '@babylonjs/core/Maths/math.plane';
+import type { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
+
+export class InputController {
+  private keys = new Set<string>();
+  /** Cursor projected onto the ground plane, in sim coordinates. */
+  cursorGround: [number, number] = [0, 0];
+  private qEdge = false;
+  private eEdge = false;
+  private lEdge = false;
+  private escEdge = false;
+  private clickEdge: [number, number] | null = null;
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly camera: ArcRotateCamera,
+  ) {}
+
+  attach(canvas: HTMLCanvasElement): void {
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      const k = e.key.toLowerCase();
+      this.keys.add(k);
+      if (k === 'q') this.qEdge = true;
+      if (k === 'e') this.eEdge = true;
+      if (k === 'l') this.lEdge = true;
+      if (k === 'escape') this.escEdge = true;
+      if (k === ' ') e.preventDefault();
+    });
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.key.toLowerCase());
+    });
+    window.addEventListener('blur', () => this.keys.clear());
+
+    canvas.addEventListener('pointermove', (e) => {
+      const p = this.projectToGround(e.offsetX, e.offsetY);
+      if (p) this.cursorGround = p;
+    });
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return; // left only; right stays free
+      const p = this.projectToGround(e.offsetX, e.offsetY);
+      if (p) this.clickEdge = p;
+    });
+  }
+
+  private projectToGround(x: number, y: number): [number, number] | null {
+    const ray = this.scene.createPickingRay(x, y, null, this.camera);
+    const ground = Plane.FromPositionAndNormal(Vector3.Zero(), Vector3.Up());
+    const dist = ray.intersectsPlane(ground);
+    if (dist === null) return null;
+    const hit = ray.origin.add(ray.direction.scale(dist));
+    return [hit.x, hit.z];
+  }
+
+  /** WASD in sim coordinates: W = up-screen (+y), D = right-screen (+x). */
+  moveDir(): [number, number] {
+    let x = 0;
+    let y = 0;
+    if (this.keys.has('w')) y += 1;
+    if (this.keys.has('s')) y -= 1;
+    if (this.keys.has('a')) x -= 1;
+    if (this.keys.has('d')) x += 1;
+    return [x, y];
+  }
+
+  basicHeld(): boolean {
+    return this.keys.has(' ');
+  }
+
+  /** Edge-triggered ability/menu presses; consumed once per frame. */
+  consumeEdges(): { q: boolean; e: boolean; l: boolean; esc: boolean; click: [number, number] | null } {
+    const out = { q: this.qEdge, e: this.eEdge, l: this.lEdge, esc: this.escEdge, click: this.clickEdge };
+    this.qEdge = this.eEdge = this.lEdge = this.escEdge = false;
+    this.clickEdge = null;
+    return out;
+  }
+}

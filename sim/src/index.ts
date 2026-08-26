@@ -4,6 +4,8 @@ export * from './stores.js';
 export * from './path-oracle.js';
 export * from './match-sim.js';
 export * from './host/match-host.js';
+export * from './serialize.js';
+export * from './placement.js';
 export * from './config/sim-config.js';
 export * from './config/monsters.js';
 export * from './config/heroes.js';

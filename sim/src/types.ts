@@ -118,6 +118,8 @@ export interface WaveState {
 
 export interface TeamState {
   scrip: number;
+  /** Lifetime spend this match (S6 stats; sells refund against it). */
+  scripSpent: number;
 }
 
 export interface LeaderboardEntry {
@@ -140,6 +142,8 @@ export interface MatchState {
   profiles: Map<string, ProfileState>;
   wave: WaveState;
   team: TeamState;
+  /** Kills per player this match (S6 defeat table). */
+  killsByPlayer: Record<string, number>;
   nextEntityId: number;
 }
 
@@ -156,7 +160,8 @@ export function createMatchState(): MatchState {
     players: new Map(),
     profiles: new Map(),
     wave: { number: 0, livingMonsterIds: [], bountyEarnedThisWave: 0 },
-    team: { scrip: 0 },
+    team: { scrip: 0, scripSpent: 0 },
+    killsByPlayer: {},
     nextEntityId: 1,
   };
 }

@@ -31,6 +31,11 @@ export class MatchHost {
         this.interstitialUntil = this.sim.state.simElapsed + this.sim.config.interstitialSeconds;
       } else if (e.type === 'combat_started') {
         this.execute(this.sim.spawnWave());
+      } else if (e.type === 'match_defeat') {
+        // Profiles persist at match end (R-43; level-up saves are sim-side).
+        for (const profile of this.sim.state.profiles.values()) {
+          this.sim.profileStore.save(profile);
+        }
       }
     }
     return outcome;

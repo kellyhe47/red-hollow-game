@@ -6,6 +6,7 @@
 import { DEFAULT_CONFIG, levelForXp, xpThresholdForLevel, type SimConfig } from './config/sim-config.js';
 import { COLONY_MAP } from './config/map.js';
 import { waveSpec } from './config/waves.js';
+import { validatePlacementZone } from './placement.js';
 import { MONSTERS } from './config/monsters.js';
 import { HEROES } from './config/heroes.js';
 import { PLACEABLES } from './config/placeables.js';
@@ -57,7 +58,8 @@ export interface PurchaseRequest {
   playerId: string;
   placeableType: string;
   pos: Vec2;
-  zoneValid: boolean;
+  /** Fixture override; when omitted the sim validates the zone itself (R-24). */
+  zoneValid?: boolean;
 }
 
 export interface SellRequest {
@@ -248,6 +250,9 @@ export class MatchSim {
     st.team.scrip += bounty;
     st.wave.bountyEarnedThisWave += bounty;
     rec.change('team', 'scrip', scripFrom, st.team.scrip);
+    if (req.killerHeroId) {
+      st.killsByPlayer[req.killerHeroId] = (st.killsByPlayer[req.killerHeroId] ?? 0) + 1;
+    }
     rec.emit({ type: 'monster_killed', monster_id: m.id, bounty });
 
     const living = st.wave.livingMonsterIds.length;
@@ -352,10 +357,13 @@ export class MatchSim {
 
     if (st.phase !== 'planning') return reject('wrong_phase');
     if (st.team.scrip < spec.cost) return reject('insufficient_scrip');
-    if (!req.zoneValid) return reject('invalid_zone');
+    const zoneValid =
+      req.zoneValid ?? validatePlacementZone(req.pos, st.placeables.values()).valid;
+    if (!zoneValid) return reject('invalid_zone');
 
     const scripFrom = st.team.scrip;
     st.team.scrip -= spec.cost;
+    st.team.scripSpent += spec.cost;
     rec.change('team', 'scrip', scripFrom, st.team.scrip);
 
     const countFrom = [...st.placeables.values()].filter((p) => p.exists).length;
@@ -397,6 +405,7 @@ export class MatchSim {
     const refund = Math.floor(pl.purchaseCost * this.config.sellRefundRatio);
     const scripFrom = st.team.scrip;
     st.team.scrip += refund;
+    st.team.scripSpent -= refund;
     rec.change('team', 'scrip', scripFrom, st.team.scrip);
     pl.exists = false;
     rec.change(pl.id, 'exists', true, false);
@@ -888,6 +897,8 @@ export class MatchSim {
       st.hotspots.set(h.id, { id: h.id, pos: h.pos, civilians: h.civilians });
     }
     st.team.scrip = this.config.startingScrip;
+    st.team.scripSpent = 0;
+    st.killsByPlayer = {};
     st.wave = { number: 0, livingMonsterIds: [], bountyEarnedThisWave: 0 };
     st.phase = 'lobby';
     st.status = 'lobby';

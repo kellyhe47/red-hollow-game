@@ -1,0 +1,26 @@
+{
+  "name": "@red-hollow/client",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "predev": "node scripts/sync-art.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/sync-art.mjs",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^7.35.0",
+    "@red-hollow/sim": "*",
+    "colyseus.js": "^0.15.26"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0",
+    "vitest": "^2.1.0"
+  }
+}

@@ -1,0 +1,805 @@
+// S1–S7 + cross-cutting states (docs/ui-wireframes.html; R-60..R-63).
+// Screen models render FROM the snapshot/authority and route actions back
+// through callbacks — no game rules live here (T-10 invariant).
+
+import { HEROES, PLACEABLES, COLONY_MAP, xpThresholdForLevel } from '@red-hollow/sim';
+import type { SimEvent, StateSnapshot } from '@red-hollow/sim';
+import type { LeaderboardRow, LobbyView } from '../authority/authority.js';
+
+export type ScreenId =
+  | 'title' | 'lobby' | 'planning' | 'combat' | 'interstitial' | 'defeat' | 'leaderboard';
+
+export interface UICallbacks {
+  hostGame(callsign: string): Promise<void>;
+  joinGame(callsign: string, code: string): Promise<void>;
+  pickClass(cls: string): void;
+  ready(): void;
+  selectShopItem(type: string | null): void;
+  sell(placeableId: string): void;
+  spendSkillPoint(choice: string): void;
+  recordRun(name: string): void;
+  retry(): void;
+  mainMenu(): void;
+  fetchLeaderboard(): Promise<LeaderboardRow[]>;
+  peekProfile(callsign: string): { level: number; lifetimeXp: number } | null;
+  setVolume(v: number): void;
+}
+
+export interface UIFrame {
+  snapshot: StateSnapshot;
+  events: SimEvent[];
+  lobby: LobbyView | null;
+  ownPlayerId: string;
+  ownCallsign: string;
+  selectedShopItem: string | null;
+  ghostValid: boolean | null;
+  hoveredPlaceableId: string | null;
+  now: number;
+}
+
+const CLASS_INFO: Record<string, { name: string; desc: string; img: string }> = {
+  gunslinger: { name: 'Gunslinger', desc: 'single-target DPS · every 4th shot crits', img: '/art/characters/gunslinger-portrait_v1_512.png' },
+  rancher: { name: 'Rancher', desc: 'shotgun + lasso slow · hits 2 targets', img: '/art/characters/rancher-portrait_v1_512.png' },
+  sawbones: { name: 'Sawbones', desc: 'melee tank · 30% damage reduction', img: '/art/characters/sawbones-portrait_v2_512.png' },
+};
+
+const SHOP_ITEMS: { type: string; name: string; icon: string }[] = [
+  { type: 'barricade', name: 'Barricade', icon: '/art/icons/wooden-barricade_v1_256.png' },
+  { type: 'spike_trap', name: 'Spike Trap', icon: '/art/icons/spike-trap_v1_256.png' },
+  { type: 'dynamite_trap', name: 'Dynamite', icon: '/art/icons/dynamite-trap_v1_256.png' },
+  { type: 'turret', name: 'Turret', icon: '/art/icons/auto-turret_v1_256.png' },
+  { type: 'med_station', name: 'Med Station', icon: '/art/icons/med-station_v1_256.png' },
+];
+
+const ABILITY_ICONS: Record<string, { basic: string; Q: string; E: string }> = {
+  gunslinger: { basic: '/art/icons/gs-revolver-shot_v1_256.png', Q: '/art/icons/gs-fan-hammer_v1_256.png', E: '/art/icons/gs-deadeye_v1_256.png' },
+  rancher: { basic: '/art/icons/rn-shotgun-blast_v1_256.png', Q: '/art/icons/rn-lasso_v1_256.png', E: '/art/icons/rn-stampede_v1_256.png' },
+  sawbones: { basic: '/art/icons/sb-saw-cleave_v1_256.png', Q: '/art/icons/sb-whirl_v1_256.png', E: '/art/icons/sb-bulwark_v1_256.png' },
+};
+
+const HOTSPOT_LABEL: Record<string, string> = {
+  hs_saloon: 'Saloon', hs_chapel: 'Chapel', hs_homestead: 'Homestead',
+};
+
+function el(tag: string, cls?: string, html?: string): HTMLElement {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html !== undefined) e.innerHTML = html;
+  return e;
+}
+
+export class UIController {
+  private root: HTMLElement;
+  private screens = new Map<ScreenId, HTMLElement>();
+  private current: ScreenId = 'title';
+  private toasts: HTMLElement;
+  private redFlash: HTMLElement;
+
+  // title
+  private callsignInput!: HTMLInputElement;
+  private joinCodeInput!: HTMLInputElement;
+  private titleError!: HTMLElement;
+  private titleProfile!: HTMLElement;
+  // lobby
+  private lobbyCode!: HTMLElement;
+  private lobbyPlayers!: HTMLElement;
+  private lobbyCards!: HTMLElement;
+  private lobbyHint!: HTMLElement;
+  // hud
+  private hudTop!: HTMLElement;
+  private shopBar!: HTMLElement;
+  private readyPanel!: HTMLElement;
+  private selfBar!: HTMLElement;
+  private deathOverlay!: HTMLElement;
+  private levelupOverlay!: HTMLElement;
+  private escMenu!: HTMLElement;
+  private sellTip!: HTMLElement;
+  private ghostNote!: HTMLElement;
+  private interstitialBanner!: HTMLElement;
+  private waveBanner!: HTMLElement;
+  private waveBannerUntil = 0;
+  // defeat
+  private defeatPanel!: HTMLElement;
+  private partyNameInput!: HTMLInputElement;
+  private recordBtn!: HTMLButtonElement;
+  private recordCountdown!: HTMLElement;
+  private defeatBoard!: HTMLElement;
+  private defeatStats!: HTMLElement;
+  private recordDeadline: number | null = null;
+  private runRecorded = false;
+  private recordedRows: LeaderboardRow[] | null = null;
+  // leaderboard
+  private boardList!: HTMLElement;
+  private boardReturn: ScreenId = 'title';
+
+  levelupOpen = false;
+  escOpen = false;
+
+  constructor(
+    root: HTMLElement,
+    private readonly cb: UICallbacks,
+  ) {
+    this.root = root;
+    this.toasts = el('div', 'toast-stack overlay');
+    this.redFlash = el('div', 'red-flash');
+    this.buildTitle();
+    this.buildLobby();
+    this.buildPlanning();
+    this.buildCombat();
+    this.buildInterstitial();
+    this.buildDefeat();
+    this.buildLeaderboard();
+    root.appendChild(this.redFlash);
+    root.appendChild(this.toasts);
+    this.show('title');
+  }
+
+  show(id: ScreenId): void {
+    this.current = id;
+    for (const [sid, e] of this.screens) e.style.display = sid === id ? '' : 'none';
+    if (this.hudTop) this.hudTop.style.display = id === 'planning' || id === 'combat' ? '' : 'none';
+    if (id === 'defeat') {
+      this.runRecorded = false;
+      this.recordedRows = null;
+      this.recordDeadline = null;
+    }
+  }
+
+  currentScreen(): ScreenId {
+    return this.current;
+  }
+
+  toast(text: string, kind: 'danger' | 'info' = 'danger'): void {
+    const t = el('div', `toast ${kind === 'info' ? 'info' : ''}`, text);
+    this.toasts.appendChild(t);
+    setTimeout(() => t.remove(), 3200);
+  }
+
+  flashRed(): void {
+    this.redFlash.classList.add('on');
+    setTimeout(() => this.redFlash.classList.remove('on'), 220);
+  }
+
+  // ---------------- S1 title ----------------
+
+  private buildTitle(): void {
+    const s = el('div', 'screen title-screen');
+    s.appendChild(el('h1', 'game-logo', 'The Red Hollow'));
+    s.appendChild(el('div', 'game-tagline', 'hold the lantern line'));
+
+    const account = el('div', 'title-account');
+    account.appendChild(el('span', 'hint-text', 'Callsign'));
+    this.callsignInput = el('input', 'rh-input') as HTMLInputElement;
+    this.callsignInput.placeholder = 'your callsign';
+    this.callsignInput.maxLength = 16;
+    this.callsignInput.value = localStorage.getItem('red-hollow/callsign') ?? '';
+    this.callsignInput.addEventListener('input', () => this.refreshTitleProfile());
+    account.appendChild(this.callsignInput);
+    this.titleProfile = el('span', 'title-profile', '');
+    account.appendChild(this.titleProfile);
+    s.appendChild(account);
+
+    const actions = el('div', 'title-actions');
+    const hostCol = el('div', 'col');
+    const hostBtn = el('button', 'rh-btn primary', 'Host Game') as HTMLButtonElement;
+    hostBtn.addEventListener('click', () => this.submitHost());
+    hostCol.appendChild(hostBtn);
+    hostCol.appendChild(el('div', 'hint-text', 'creates a lobby + join code'));
+    actions.appendChild(hostCol);
+
+    const joinCol = el('div', 'col');
+    const joinRow = el('div');
+    this.joinCodeInput = el('input', 'rh-input') as HTMLInputElement;
+    this.joinCodeInput.placeholder = 'ABC123';
+    this.joinCodeInput.maxLength = 8;
+    this.joinCodeInput.style.width = '130px';
+    this.joinCodeInput.style.textTransform = 'uppercase';
+    joinRow.appendChild(this.joinCodeInput);
+    const joinBtn = el('button', 'rh-btn', 'Join') as HTMLButtonElement;
+    joinBtn.style.marginLeft = '8px';
+    joinBtn.addEventListener('click', () => this.submitJoin());
+    joinRow.appendChild(joinBtn);
+    joinCol.appendChild(joinRow);
+    this.titleError = el('div', 'error-text', '');
+    joinCol.appendChild(this.titleError);
+    actions.appendChild(joinCol);
+    s.appendChild(actions);
+
+    const lbBtn = el('button', 'rh-btn', 'Leaderboard') as HTMLButtonElement;
+    lbBtn.addEventListener('click', () => this.openLeaderboard('title'));
+    s.appendChild(lbBtn);
+
+    this.screens.set('title', s);
+    this.root.appendChild(s);
+    this.refreshTitleProfile();
+  }
+
+  private refreshTitleProfile(): void {
+    const cs = this.callsignInput.value.trim();
+    if (!cs) {
+      this.titleProfile.textContent = '';
+      return;
+    }
+    const p = this.cb.peekProfile(cs);
+    this.titleProfile.textContent = p
+      ? `Lv ${p.level} · ${p.lifetimeXp} XP lifetime`
+      : 'new callsign';
+  }
+
+  private takeCallsign(): string | null {
+    const cs = this.callsignInput.value.trim();
+    if (!cs) {
+      this.titleError.textContent = 'enter a callsign first';
+      return null;
+    }
+    localStorage.setItem('red-hollow/callsign', cs);
+    this.titleError.textContent = '';
+    return cs;
+  }
+
+  private async submitHost(): Promise<void> {
+    const cs = this.takeCallsign();
+    if (!cs) return;
+    try {
+      await this.cb.hostGame(cs);
+    } catch (err) {
+      this.titleError.textContent = String((err as Error).message ?? err);
+    }
+  }
+
+  private async submitJoin(): Promise<void> {
+    const cs = this.takeCallsign();
+    if (!cs) return;
+    const code = this.joinCodeInput.value.trim().toUpperCase();
+    if (!code) {
+      this.titleError.textContent = 'enter a join code';
+      return;
+    }
+    try {
+      await this.cb.joinGame(cs, code);
+    } catch (err) {
+      this.titleError.textContent = `join failed: ${String((err as Error).message ?? err)}`;
+    }
+  }
+
+  // ---------------- S2 lobby ----------------
+
+  private buildLobby(): void {
+    const s = el('div', 'screen lobby-screen');
+    const panel = el('div', 'rh-panel lobby-panel');
+    panel.appendChild(el('div', 'rh-title', 'Muster the posse'));
+    const codeRow = el('div', 'join-code-row');
+    this.lobbyCode = el('span', 'join-code', '');
+    this.lobbyCode.title = 'click to copy';
+    this.lobbyCode.addEventListener('click', () => {
+      const code = this.lobbyCode.textContent ?? '';
+      if (code && code !== 'SOLO') void navigator.clipboard?.writeText(code);
+      this.toast('join code copied', 'info');
+    });
+    codeRow.appendChild(this.lobbyCode);
+    this.lobbyHint = el('span', 'hint-text', '');
+    codeRow.appendChild(this.lobbyHint);
+    panel.appendChild(codeRow);
+
+    this.lobbyCards = el('div', 'class-cards');
+    for (const [cls, info] of Object.entries(CLASS_INFO)) {
+      const card = el('div', 'class-card');
+      card.dataset.cls = cls;
+      card.innerHTML = `<img src="${info.img}" alt=""><div class="cls-name">${info.name}</div><div class="cls-desc">${info.desc}</div>`;
+      card.addEventListener('click', () => this.cb.pickClass(cls));
+      this.lobbyCards.appendChild(card);
+    }
+    panel.appendChild(this.lobbyCards);
+
+    this.lobbyPlayers = el('div', 'player-list');
+    panel.appendChild(this.lobbyPlayers);
+
+    const readyBtn = el('button', 'rh-btn primary', 'Ready') as HTMLButtonElement;
+    readyBtn.addEventListener('click', () => this.cb.ready());
+    panel.appendChild(readyBtn);
+    panel.appendChild(el('div', 'hint-text', ' match starts when all connected players are ready'));
+
+    s.appendChild(panel);
+    this.screens.set('lobby', s);
+    this.root.appendChild(s);
+  }
+
+  private updateLobby(frame: UIFrame): void {
+    const lobby = frame.lobby;
+    if (!lobby) return;
+    this.lobbyCode.textContent = lobby.joinCode ?? 'SOLO';
+    this.lobbyHint.textContent = lobby.joinCode
+      ? lobby.players.length <= 1 ? '— share this code with your posse' : '— share with friends'
+      : 'solo run — in-browser, no server';
+    const own = frame.snapshot.players.find((p) => p.id === frame.ownPlayerId);
+    for (const card of this.lobbyCards.children) {
+      const c = card as HTMLElement;
+      c.classList.toggle('picked', own?.heroClass === c.dataset.cls);
+    }
+    this.lobbyPlayers.innerHTML = '';
+    for (const p of lobby.players) {
+      const row = el('div', 'player-row');
+      row.innerHTML = `<span style="flex:1">${p.callsign}${p.id === frame.ownPlayerId ? ' (you)' : ''}</span>
+        <span style="flex:1">${p.heroClass ? CLASS_INFO[p.heroClass]?.name ?? p.heroClass : '—'}</span>
+        <span class="${p.ready ? 'ready-yes' : 'ready-no'}">${p.ready ? '✓ ready' : '✗ not ready'}</span>`;
+      this.lobbyPlayers.appendChild(row);
+    }
+  }
+
+  // ---------------- S3 planning HUD ----------------
+
+  private buildPlanning(): void {
+    // top bar is shared by S3 and S4 — lives at root, toggled by phase
+    this.hudTop = el('div', 'hud-top overlay');
+    this.hudTop.style.display = 'none';
+    this.root.appendChild(this.hudTop);
+
+    const s = el('div', 'screen');
+    s.style.pointerEvents = 'none';
+
+    this.shopBar = el('div', 'shop-bar overlay');
+    for (const item of SHOP_ITEMS) {
+      const spec = PLACEABLES[item.type as keyof typeof PLACEABLES];
+      const d = el('div', 'shop-item');
+      d.dataset.type = item.type;
+      d.innerHTML = `<img src="${item.icon}" alt=""><div class="cost">${spec.cost}</div><div class="nm">${item.name}</div>`;
+      d.addEventListener('click', () => {
+        if (d.classList.contains('unaffordable')) return;
+        const already = d.classList.contains('selected');
+        this.cb.selectShopItem(already ? null : item.type);
+      });
+      this.shopBar.appendChild(d);
+    }
+    s.appendChild(this.shopBar);
+
+    this.readyPanel = el('div', 'ready-panel overlay');
+    const count = el('div', 'ready-count', '');
+    this.readyPanel.appendChild(count);
+    const btn = el('button', 'rh-btn primary', 'Ready Up') as HTMLButtonElement;
+    btn.addEventListener('click', () => this.cb.ready());
+    this.readyPanel.appendChild(btn);
+    s.appendChild(this.readyPanel);
+
+    this.sellTip = el('div', 'sell-tip', '');
+    this.sellTip.style.display = 'none';
+    s.appendChild(this.sellTip);
+
+    this.ghostNote = el('div', 'ghost-invalid-note', '');
+    s.appendChild(this.ghostNote);
+
+    this.screens.set('planning', s);
+    this.root.appendChild(s);
+  }
+
+  private updateTopBar(frame: UIFrame, mode: 'planning' | 'combat'): void {
+    const snap = frame.snapshot;
+    const civ = ['hs_saloon', 'hs_chapel', 'hs_homestead']
+      .map((id) => {
+        const hs = snap.hotspots.find((h) => h.id === id);
+        const n = hs?.civilians ?? 0;
+        return `<span class="${n === 0 ? 'lost' : ''}">${HOTSPOT_LABEL[id]} ${n}</span>`;
+      })
+      .join(' <span style="opacity:.4">|</span> ');
+
+    let middle: string;
+    if (mode === 'planning') {
+      const cfgPlanning = 60;
+      const remaining = Math.max(0, cfgPlanning - (snap.simElapsed - snap.planningStartedAt));
+      const mm = Math.floor(remaining / 60);
+      const ss = Math.floor(remaining % 60).toString().padStart(2, '0');
+      middle = `<span class="stat hud-timer">⏱ ${mm}:${ss}</span>`;
+    } else {
+      middle = `<span class="stat"><img class="ico" src="/art/icons/wave-skull_v1_256.png" alt="">monsters left <b>${snap.wave.livingMonsterIds.length}</b></span>`;
+    }
+
+    this.hudTop.innerHTML = `
+      <span class="stat">Wave <b>${snap.wave.number}</b></span>
+      ${middle}
+      <span class="stat hud-civ"><img class="ico" src="/art/icons/civilian_v1_256.png" alt="">${civ}</span>
+      <span class="stat"><img class="ico" src="/art/icons/scrip-coin_v1_256.png" alt="">scrip <b>${snap.team.scrip}</b></span>`;
+  }
+
+  private updatePlanning(frame: UIFrame): void {
+    this.updateTopBar(frame, 'planning');
+    const snap = frame.snapshot;
+    for (const child of this.shopBar.children) {
+      const d = child as HTMLElement;
+      const type = d.dataset.type!;
+      const spec = PLACEABLES[type as keyof typeof PLACEABLES];
+      d.classList.toggle('unaffordable', snap.team.scrip < spec.cost);
+      d.classList.toggle('selected', frame.selectedShopItem === type);
+    }
+    const connected = snap.players.filter((p) => p.connected);
+    const readyN = connected.filter((p) => p.ready).length;
+    (this.readyPanel.querySelector('.ready-count') as HTMLElement).textContent =
+      `${readyN}/${connected.length} ready`;
+
+    if (frame.selectedShopItem && frame.ghostValid === false) {
+      this.ghostNote.textContent = 'invalid placement — keep off buildings, tunnel mouths and other defenses';
+    } else {
+      this.ghostNote.textContent = frame.selectedShopItem ? 'click ground to place · click a defense to sell (50%)' : '';
+    }
+
+    // sell tooltip on hovered placeable
+    if (frame.hoveredPlaceableId && !frame.selectedShopItem) {
+      const pl = snap.placeables.find((p) => p.id === frame.hoveredPlaceableId && p.exists);
+      if (pl) {
+        this.sellTip.style.display = '';
+        this.sellTip.textContent = `SELL ${pl.type.replace('_', ' ')} → +${Math.floor(pl.purchaseCost / 2)} scrip (50%)`;
+        this.sellTip.onclick = () => this.cb.sell(pl.id);
+      }
+    } else {
+      this.sellTip.style.display = 'none';
+    }
+  }
+
+  placeSellTip(x: number, y: number): void {
+    this.sellTip.style.left = `${x}px`;
+    this.sellTip.style.top = `${y}px`;
+  }
+
+  rejectGhost(): void {
+    this.ghostNote.classList.remove('shake');
+    void this.ghostNote.offsetWidth;
+    this.ghostNote.classList.add('shake');
+  }
+
+  // ---------------- S4 combat HUD ----------------
+
+  private buildCombat(): void {
+    const s = el('div', 'screen');
+    s.style.pointerEvents = 'none';
+    this.selfBar = el('div', 'self-bar overlay');
+    s.appendChild(this.selfBar);
+
+    this.deathOverlay = el('div', 'death-overlay');
+    this.deathOverlay.style.display = 'none';
+    this.deathOverlay.innerHTML = `<div class="big">You went down</div><div class="sub"></div>`;
+    s.appendChild(this.deathOverlay);
+
+    this.levelupOverlay = el('div', 'levelup-overlay overlay');
+    this.levelupOverlay.style.display = 'none';
+    s.appendChild(this.levelupOverlay);
+
+    this.waveBanner = el('div', 'center-banner');
+    this.waveBanner.style.display = 'none';
+    s.appendChild(this.waveBanner);
+
+    this.escMenu = el('div', 'esc-menu overlay');
+    this.escMenu.style.display = 'none';
+    const escPanel = el('div', 'rh-panel');
+    escPanel.appendChild(el('div', 'rh-title', 'Hold up'));
+    escPanel.appendChild(el('div', 'hint-text', 'the colony does not pause'));
+    const vol = el('input') as HTMLInputElement;
+    vol.type = 'range'; vol.min = '0'; vol.max = '1'; vol.step = '0.05'; vol.value = '0.7';
+    vol.addEventListener('input', () => this.cb.setVolume(Number(vol.value)));
+    const volRow = el('div');
+    volRow.appendChild(el('span', 'hint-text', 'volume '));
+    volRow.appendChild(vol);
+    escPanel.appendChild(volRow);
+    const resume = el('button', 'rh-btn', 'Back to it') as HTMLButtonElement;
+    resume.addEventListener('click', () => this.toggleEsc(false));
+    escPanel.appendChild(resume);
+    const leaveBtn = el('button', 'rh-btn', 'Leave match') as HTMLButtonElement;
+    leaveBtn.addEventListener('click', () => {
+      this.toggleEsc(false);
+      this.cb.mainMenu();
+    });
+    escPanel.appendChild(leaveBtn);
+    this.escMenu.appendChild(escPanel);
+    s.appendChild(this.escMenu);
+
+    this.screens.set('combat', s);
+    this.root.appendChild(s);
+  }
+
+  toggleEsc(open?: boolean): void {
+    this.escOpen = open ?? !this.escOpen;
+    this.escMenu.style.display = this.escOpen ? '' : 'none';
+  }
+
+  toggleLevelup(open?: boolean): void {
+    this.levelupOpen = open ?? !this.levelupOpen;
+    this.levelupOverlay.style.display = this.levelupOpen ? '' : 'none';
+  }
+
+  private updateCombat(frame: UIFrame): void {
+    this.updateTopBar(frame, 'combat');
+    const snap = frame.snapshot;
+    const hero = snap.heroes.find((h) => h.id === frame.ownPlayerId);
+    const player = snap.players.find((p) => p.id === frame.ownPlayerId);
+    const profile = snap.profiles.find((pr) => pr.accountId === player?.accountId);
+    if (!hero || !profile) return;
+
+    const heroSpec = HEROES[hero.heroClass];
+    const icons = ABILITY_ICONS[hero.heroClass]!;
+    const xpBase = xpThresholdForLevel(profile.level);
+    const xpNext = xpThresholdForLevel(profile.level + 1);
+    const xpFrac = Math.min(1, (profile.lifetimeXp - xpBase) / (xpNext - xpBase));
+
+    const slotHtml = (slot: 'basic' | 'Q' | 'E'): string => {
+      const key = slot === 'basic' ? 'SPACE' : slot;
+      const icon = icons[slot];
+      if (slot !== 'basic' && hero.abilities[slot] === 0) {
+        return `<div class="slot locked"><img src="${icon}" alt=""><div class="padlock"><img src="/art/icons/state-locked_v1_256.png" style="width:26px;height:26px" alt="locked"></div><span class="keycap">${key}</span></div>`;
+      }
+      let sweep = '';
+      if (slot !== 'basic') {
+        const remaining = hero.cooldownUntil[slot] - snap.simElapsed;
+        if (remaining > 0) {
+          const total = heroSpec.cooldowns[slot];
+          const frac = Math.min(1, remaining / total);
+          sweep = `<div class="cd-sweep" style="transform: scaleY(${frac.toFixed(3)})">${Math.ceil(remaining)}</div>`;
+        }
+      }
+      const rank = slot !== 'basic' ? `<span class="keycap" style="left:2px;right:auto">r${hero.abilities[slot]}</span>` : '';
+      return `<div class="slot"><img src="${icon}" alt="">${sweep}${rank}<span class="keycap">${key}</span></div>`;
+    };
+
+    this.selfBar.innerHTML = `
+      <img class="self-portrait" src="${CLASS_INFO[hero.heroClass]!.img}" alt="">
+      <div class="bars">
+        <div class="bar"><div class="fill" style="transform: scaleX(${(hero.hp / hero.maxHp).toFixed(3)})"></div><div class="bar-label">${Math.ceil(hero.hp)} / ${hero.maxHp}</div></div>
+        <div class="bar xp"><div class="fill" style="transform: scaleX(${xpFrac.toFixed(3)})"></div></div>
+      </div>
+      <div class="slots">${slotHtml('basic')}${slotHtml('Q')}${slotHtml('E')}</div>
+      <div class="level-chip" style="position:relative"><b>${profile.level}</b>level${profile.skillPoints > 0 ? `<div class="sp-badge" data-badge>${profile.skillPoints}</div>` : ''}</div>`;
+    this.selfBar.style.pointerEvents = 'auto';
+    const badge = this.selfBar.querySelector('[data-badge]');
+    badge?.addEventListener('click', () => this.toggleLevelup());
+
+    // death overlay
+    if (!hero.alive && hero.respawnAt !== null) {
+      this.deathOverlay.style.display = '';
+      const secs = Math.max(0, hero.respawnAt - snap.simElapsed);
+      (this.deathOverlay.querySelector('.sub') as HTMLElement).textContent =
+        `Respawning in ${Math.ceil(secs)}s — spectating your posse`;
+    } else {
+      this.deathOverlay.style.display = 'none';
+    }
+
+    // level-up picker
+    if (this.levelupOpen) {
+      if (profile.skillPoints === 0) this.toggleLevelup(false);
+      else this.renderLevelupCards(profile.abilities);
+    }
+
+    // wave banner fade
+    if (this.waveBannerUntil > 0 && frame.now > this.waveBannerUntil) {
+      this.waveBanner.style.display = 'none';
+      this.waveBannerUntil = 0;
+    }
+  }
+
+  private renderLevelupCards(abilities: { Q: number; E: number }): void {
+    const cards: { choice: string; name: string; desc: string; enabled: boolean }[] = [
+      { choice: 'unlock_Q', name: 'Unlock Q', desc: 'open the first ability', enabled: abilities.Q === 0 },
+      { choice: 'unlock_E', name: 'Unlock E', desc: 'open the second ability', enabled: abilities.E === 0 },
+      { choice: 'rank_up_Q', name: 'Rank up Q', desc: `rank ${abilities.Q} → ${abilities.Q + 1} (+25%)`, enabled: abilities.Q >= 1 && abilities.Q < 3 },
+      { choice: 'rank_up_E', name: 'Rank up E', desc: `rank ${abilities.E} → ${abilities.E + 1} (+25%)`, enabled: abilities.E >= 1 && abilities.E < 3 },
+    ];
+    this.levelupOverlay.innerHTML = '';
+    for (const c of cards) {
+      const card = el('div', `pick-card ${c.enabled ? '' : 'disabled'}`);
+      card.innerHTML = `<div class="pc-name">${c.name}</div><div class="pc-desc">${c.desc}</div>`;
+      if (c.enabled) {
+        card.addEventListener('click', () => {
+          this.cb.spendSkillPoint(c.choice);
+          this.toggleLevelup(false);
+        });
+      }
+      this.levelupOverlay.appendChild(card);
+    }
+  }
+
+  // ---------------- S5 interstitial ----------------
+
+  private buildInterstitial(): void {
+    const s = el('div', 'screen interstitial-screen');
+    this.interstitialBanner = el('div', 'center-banner');
+    s.appendChild(this.interstitialBanner);
+    this.screens.set('interstitial', s);
+    this.root.appendChild(s);
+  }
+
+  updateInterstitial(data: { wave: number; bounty_earned: number; civilians_remaining: number }): void {
+    this.interstitialBanner.innerHTML = `
+      <div class="big">Wave ${data.wave} cleared</div>
+      <div class="sub">bounty earned: <b style="color:var(--lantern)">+${data.bounty_earned} scrip</b> · civilians remaining: ${data.civilians_remaining}/20</div>`;
+  }
+
+  // ---------------- S6 defeat ----------------
+
+  private buildDefeat(): void {
+    const s = el('div', 'screen defeat-screen');
+    this.defeatPanel = el('div', 'rh-panel defeat-panel');
+    s.appendChild(this.defeatPanel);
+    this.screens.set('defeat', s);
+    this.root.appendChild(s);
+  }
+
+  private renderDefeat(frame: UIFrame, isHost: boolean): void {
+    const snap = frame.snapshot;
+    if (!this.defeatPanel.dataset.built) {
+      this.defeatPanel.dataset.built = '1';
+      this.defeatPanel.innerHTML = '';
+      this.defeatPanel.appendChild(el('div', 'defeat-title', 'The colony has fallen'));
+      this.defeatPanel.appendChild(el('div', 'defeat-sub', `the hollow held to wave ${snap.wave.number}`));
+      this.defeatStats = el('div');
+      this.defeatPanel.appendChild(this.defeatStats);
+
+      const row = el('div', 'party-name-row');
+      this.partyNameInput = el('input', 'rh-input') as HTMLInputElement;
+      this.partyNameInput.maxLength = 24;
+      const defaultName =
+        snap.players.filter((p) => p.connected).map((p) => p.callsign).join(' & ') ||
+        frame.ownCallsign;
+      this.partyNameInput.value = defaultName.slice(0, 24);
+      this.partyNameInput.disabled = !isHost;
+      row.appendChild(this.partyNameInput);
+      this.recordBtn = el('button', 'rh-btn primary', 'Record Run') as HTMLButtonElement;
+      this.recordBtn.disabled = !isHost;
+      this.recordBtn.addEventListener('click', () => this.submitRecord());
+      row.appendChild(this.recordBtn);
+      this.recordCountdown = el('span', 'record-countdown', '');
+      row.appendChild(this.recordCountdown);
+      this.defeatPanel.appendChild(row);
+
+      this.defeatBoard = el('div', 'board-panel');
+      this.defeatPanel.appendChild(this.defeatBoard);
+
+      const btns = el('div');
+      const fullBtn = el('button', 'rh-btn', 'Full Leaderboard') as HTMLButtonElement;
+      fullBtn.addEventListener('click', () => this.openLeaderboard('defeat'));
+      btns.appendChild(fullBtn);
+      if (isHost) {
+        const retryBtn = el('button', 'rh-btn primary', 'Play Again — Retry') as HTMLButtonElement;
+        retryBtn.style.marginLeft = '10px';
+        retryBtn.addEventListener('click', () => this.cb.retry());
+        btns.appendChild(retryBtn);
+      }
+      const menuBtn = el('button', 'rh-btn', 'Main Menu') as HTMLButtonElement;
+      menuBtn.style.marginLeft = '10px';
+      menuBtn.addEventListener('click', () => this.cb.mainMenu());
+      btns.appendChild(menuBtn);
+      this.defeatPanel.appendChild(btns);
+
+      this.recordDeadline = frame.now + 20;
+    }
+
+    const kills = snap.players
+      .map((p) => `<tr><td>${p.callsign}</td><td>${snap.killsByPlayer[p.id] ?? 0}</td></tr>`)
+      .join('');
+    this.defeatStats.innerHTML = `<table class="kills-table">
+      <tr><th>callsign</th><th>kills</th></tr>${kills}
+      <tr><td class="hint-text">scrip spent</td><td>${snap.team.scripSpent}</td></tr></table>`;
+
+    if (!this.runRecorded && this.recordDeadline !== null) {
+      const left = Math.max(0, this.recordDeadline - frame.now);
+      this.recordCountdown.textContent = `auto-records in ${Math.ceil(left)}s`;
+      if (left <= 0) this.submitRecord();
+    }
+  }
+
+  private submitRecord(): void {
+    if (this.runRecorded) return;
+    this.runRecorded = true;
+    this.recordCountdown.textContent = 'recorded';
+    this.recordBtn.disabled = true;
+    this.partyNameInput.disabled = true;
+    this.cb.recordRun(this.partyNameInput.value.trim() || this.partyNameInput.value);
+  }
+
+  /** Called by the shell once the record round-trips with ranked entries. */
+  showDefeatBoard(rows: LeaderboardRow[], ownName: string, ownCallsign: string): void {
+    this.recordedRows = rows;
+    const myIndex = rows.findIndex((r) => r.name === ownName);
+    const lo = Math.max(0, myIndex - 3);
+    const hi = Math.min(rows.length, myIndex + 4);
+    this.defeatBoard.innerHTML = '';
+    for (const r of rows.slice(lo, hi)) {
+      this.defeatBoard.appendChild(this.boardRowEl(r, ownCallsign, null));
+    }
+  }
+
+  private boardRowEl(r: LeaderboardRow, ownCallsign: string, bestRank: number | null): HTMLElement {
+    const mine = r.members.includes(ownCallsign);
+    const row = el('div', `board-row ${mine ? 'mine' : ''}`);
+    const best = bestRank !== null && r.rank === bestRank ? '<span class="best-badge">★ best</span>' : '';
+    row.innerHTML = `<span class="rk">#${r.rank}</span><span class="nm">${escapeHtml(r.name)}${best}</span>
+      <span class="mb">${r.members.map(escapeHtml).join(', ')}</span><span class="wv">wave ${r.wave_reached}</span>`;
+    return row;
+  }
+
+  // ---------------- S7 leaderboard ----------------
+
+  private buildLeaderboard(): void {
+    const s = el('div', 'screen leaderboard-screen');
+    const panel = el('div', 'rh-panel leaderboard-panel');
+    panel.appendChild(el('div', 'rh-title', 'The Hollow Remembers — every run, one board'));
+    this.boardList = el('div', 'board-panel');
+    panel.appendChild(this.boardList);
+    const back = el('button', 'rh-btn', 'Back') as HTMLButtonElement;
+    back.addEventListener('click', () => this.show(this.boardReturn));
+    panel.appendChild(back);
+    s.appendChild(panel);
+    this.screens.set('leaderboard', s);
+    this.root.appendChild(s);
+  }
+
+  async openLeaderboard(returnTo: ScreenId): Promise<void> {
+    this.boardReturn = returnTo;
+    this.show('leaderboard');
+    this.boardList.innerHTML = '<div class="hint-text" style="padding:12px">consulting the ledger…</div>';
+    const ownCallsign = (localStorage.getItem('red-hollow/callsign') ?? '').trim();
+    try {
+      const rows = await this.cb.fetchLeaderboard();
+      this.boardList.innerHTML = rows.length ? '' : '<div class="hint-text" style="padding:12px">no runs recorded yet — the hollow awaits</div>';
+      const bestRank = rows.find((r) => r.members.includes(ownCallsign))?.rank ?? null;
+      for (const r of rows) this.boardList.appendChild(this.boardRowEl(r, ownCallsign, bestRank));
+    } catch {
+      this.boardList.innerHTML = '<div class="error-text" style="padding:12px">could not reach the leaderboard</div>';
+    }
+  }
+
+  // ---------------- frame update ----------------
+
+  update(frame: UIFrame, interstitialActive: boolean, isHost: boolean): void {
+    for (const ev of frame.events) {
+      switch (ev.type) {
+        case 'civilians_killed':
+          this.flashRed();
+          this.toast(`Civilians lost at the ${HOTSPOT_LABEL[ev['hotspot_id'] as string] ?? 'shelter'}!`);
+          break;
+        case 'hotspot_emptied':
+          this.toast(`${HOTSPOT_LABEL[ev['hotspot_id'] as string] ?? 'A shelter'} has gone dark`, 'danger');
+          break;
+        case 'level_up':
+          if (ev['hero_id'] === frame.ownPlayerId) {
+            this.toast(`Level ${ev['new_level']} — skill point earned (L to spend)`, 'info');
+          }
+          break;
+        case 'player_disconnected': {
+          const p = frame.snapshot.players.find((pp) => pp.id === ev['player_id']);
+          this.toast(`${p?.callsign ?? 'a player'} disconnected — the line holds`, 'info');
+          break;
+        }
+        case 'combat_started': {
+          this.waveBanner.style.display = '';
+          this.waveBanner.innerHTML = `<div class="big">Wave ${ev['wave']}</div><div class="sub">they're coming up from the dark</div>`;
+          this.waveBannerUntil = frame.now + 2.2;
+          break;
+        }
+      }
+    }
+
+    const phase = frame.snapshot.phase;
+    if (phase === 'lobby' && this.current !== 'leaderboard') {
+      if (this.current !== 'lobby') this.show('lobby');
+      this.updateLobby(frame);
+    } else if (phase === 'planning' && this.current !== 'leaderboard') {
+      const target: ScreenId = interstitialActive ? 'interstitial' : 'planning';
+      if (this.current !== target) {
+        this.show(target);
+        delete this.defeatPanel.dataset.built;
+      }
+      if (target === 'planning') this.updatePlanning(frame);
+    } else if (phase === 'combat' && this.current !== 'leaderboard') {
+      if (this.current !== 'combat') this.show('combat');
+      this.updateCombat(frame);
+    } else if (phase === 'defeat' && this.current !== 'leaderboard') {
+      if (this.current !== 'defeat') this.show('defeat');
+      this.renderDefeat(frame, isHost);
+    }
+  }
+
+  resetToTitle(): void {
+    delete this.defeatPanel.dataset.built;
+    this.show('title');
+    this.refreshTitleProfile();
+  }
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}

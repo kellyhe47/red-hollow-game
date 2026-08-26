@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "description": "The Red Hollow — co-op wave defense in a Martian underground colony (web)",
   "workspaces": [
-    "sim"
+    "sim",
+    "client",
+    "server"
   ],
   "scripts": {
     "test": "npm test --workspace sim"
