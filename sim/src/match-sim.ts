@@ -4,6 +4,8 @@
 // server room authority (co-op) or in-browser (solo); never forked.
 
 import { DEFAULT_CONFIG, levelForXp, xpThresholdForLevel, type SimConfig } from './config/sim-config.js';
+import { COLONY_MAP } from './config/map.js';
+import { waveSpec } from './config/waves.js';
 import { MONSTERS } from './config/monsters.js';
 import { HEROES } from './config/heroes.js';
 import { PLACEABLES } from './config/placeables.js';
@@ -15,10 +17,14 @@ import {
   createMatchState,
   distance,
   type AbilitySlot,
+  type HeroClass,
   type HeroState,
   type MatchState,
   type MonsterState,
+  type MonsterType,
+  type PlaceableState,
   type PlaceableType,
+  type ProfileState,
   type Vec2,
 } from './types.js';
 
@@ -412,6 +418,7 @@ export class MatchSim {
       const m = st.monsters.get(req.monsterId);
       if (!m) throw new Error(`trigger_placeable: unknown monster ${req.monsterId}`);
       this.damageMonster(rec, m, damage);
+      if (pl.placedBy) m.lastCreditPlayerId = pl.placedBy;
       const from = pl.triggersRemaining ?? 0;
       pl.triggersRemaining = from - 1;
       rec.change(pl.id, 'triggers_remaining', from, pl.triggersRemaining);
@@ -437,7 +444,10 @@ export class MatchSim {
       const hit = [...st.monsters.values()]
         .filter((m) => m.alive && distance(m.pos, pl.pos) <= radius)
         .sort((a, b) => (a.id < b.id ? -1 : 1));
-      for (const m of hit) this.damageMonster(rec, m, damage);
+      for (const m of hit) {
+        this.damageMonster(rec, m, damage);
+        if (pl.placedBy) m.lastCreditPlayerId = pl.placedBy;
+      }
       pl.exists = false;
       rec.change(pl.id, 'exists', true, false);
       rec.emit({ type: 'placeable_triggered', placeable_id: pl.id, monster_id: req.monsterId, damage });
@@ -484,6 +494,8 @@ export class MatchSim {
       });
     }
     this.damageMonster(rec, best, damage);
+    best.lastCreditPlayerId = t.placedBy || best.lastCreditPlayerId; // turret kills credit the placer (R-40)
+    t.lastFiredAt = this.state.simElapsed;
     rec.emit({ type: 'turret_fired', turret_id: t.id, target_id: best.id, damage });
     return rec.outcome({
       turret_id: t.id,
@@ -563,6 +575,20 @@ export class MatchSim {
     if (!attacker) throw new Error(`resolve_hero_attack: unknown hero ${req.attackerId}`);
     const spec = HEROES[attacker.heroClass];
 
+    // Basic-attack cadence (T-25): config interval per class, inclusive boundary.
+    if (
+      attacker.lastBasicAttackAt !== null &&
+      st.simElapsed - attacker.lastBasicAttackAt < spec.basic.interval
+    ) {
+      return rec.outcome({
+        attacker_id: attacker.id,
+        hit_id: null,
+        damage_dealt: 0,
+        target_hp_after: null,
+      });
+    }
+    attacker.lastBasicAttackAt = st.simElapsed;
+
     let damage = req.damage;
     attacker.basicAttackCounter += 1;
     if (
@@ -580,6 +606,7 @@ export class MatchSim {
       const m = st.monsters.get(id);
       if (!m || !m.alive) continue;
       this.damageMonster(rec, m, damage);
+      m.lastCreditPlayerId = attacker.playerId;
       rec.emit({ type: 'monster_damaged', monster_id: m.id, amount: damage, by: attacker.id });
       if (!firstHit) firstHit = m;
       hits += 1;
@@ -601,31 +628,14 @@ export class MatchSim {
     const st = this.state;
 
     if (req.ability === 'lasso') {
-      const spec = HEROES.rancher.abilities.Q;
       const m = req.targetId ? st.monsters.get(req.targetId) : undefined;
       if (!m) throw new Error(`apply_ability lasso: unknown target ${req.targetId}`);
-      const mult = spec.slowMultiplier ?? 0.5;
-      const duration = spec.slowDurationSeconds ?? 3.0;
-      const expiresAt = st.simElapsed + duration;
-
-      const effectsFrom = m.statusEffects;
-      // Reapplication computes from BASE speed — never stacks on a slow.
-      const speedFrom = m.currentSpeed;
-      const newSpeed = m.baseSpeed * mult;
-      m.currentSpeed = newSpeed;
-      rec.change(m.id, 'current_speed', speedFrom, newSpeed);
-      const newEffects = [
-        ...effectsFrom.filter((e) => e.type !== 'lasso_slow'),
-        { type: 'lasso_slow', expires_at: expiresAt },
-      ];
-      rec.change(m.id, 'status_effects', effectsFrom, newEffects);
-      m.statusEffects = newEffects;
-      rec.emit({ type: 'status_applied', status: 'lasso_slow', target_id: m.id });
-
+      this.applyLassoTo(rec, m, 1);
+      const effect = m.statusEffects.find((e) => e.type === 'lasso_slow')!;
       return rec.outcome({
         target_id: m.id,
-        speed_after: newSpeed,
-        slow_expires_at: expiresAt,
+        speed_after: m.currentSpeed,
+        slow_expires_at: effect.expires_at,
       });
     }
 
@@ -827,6 +837,503 @@ export class MatchSim {
       }));
 
     return rec.outcome({ wave_reached: waveReached, entry, entries: ranked });
+  }
+
+  // =========================================================================
+  // Runtime layer — match setup, spawning (T-17), movement (T-18), attack
+  // cadence (T-15), ability kits (T-08), host-driven ticks (T-10).
+  // =========================================================================
+
+  private mergeInto(rec: Recorder, outcome: CommandOutcome): void {
+    for (const c of outcome.stateChanges) rec.change(c.entity, c.field, c.from, c.to);
+    for (const e of outcome.events) rec.emit(e);
+    for (const x of outcome.externalCalls) rec.external(x);
+  }
+
+  private entityPos(id: string): Vec2 | null {
+    const st = this.state;
+    return (
+      st.heroes.get(id)?.pos ??
+      st.hotspots.get(id)?.pos ??
+      st.placeables.get(id)?.pos ??
+      st.monsters.get(id)?.pos ??
+      null
+    );
+  }
+
+  /** Effective stop/attack distance versus a target (hotspots are buildings). */
+  private attackReach(monsterType: MonsterType, targetId: string): number {
+    const base = MONSTERS[monsterType].attackRange;
+    const hs = COLONY_MAP.hotspots.find((h) => h.id === targetId);
+    if (hs) return base + Math.max(...hs.halfExtents);
+    return base;
+  }
+
+  /** Create the colony, team pool, players, heroes and profiles (match start). */
+  setupMatch(
+    players: {
+      playerId: string;
+      callsign: string;
+      accountId: string;
+      heroClass: HeroClass;
+      profile?: ProfileState;
+    }[],
+  ): CommandOutcome {
+    const rec = new Recorder();
+    const st = this.state;
+    st.monsters.clear();
+    st.placeables.clear();
+    st.hotspots.clear();
+    for (const h of COLONY_MAP.hotspots) {
+      st.hotspots.set(h.id, { id: h.id, pos: h.pos, civilians: h.civilians });
+    }
+    st.team.scrip = this.config.startingScrip;
+    st.wave = { number: 0, livingMonsterIds: [], bountyEarnedThisWave: 0 };
+    st.phase = 'lobby';
+    st.status = 'lobby';
+    st.simElapsed = 0;
+    st.planningStartedAt = 0;
+
+    for (const p of players) {
+      const existingProfile = st.profiles.get(p.accountId);
+      const profile: ProfileState = p.profile ??
+        existingProfile ?? {
+          accountId: p.accountId,
+          lifetimeXp: 0,
+          level: 1,
+          skillPoints: 0,
+          abilities: { Q: 0, E: 0 },
+        };
+      st.profiles.set(p.accountId, profile);
+      st.players.set(p.playerId, {
+        id: p.playerId,
+        callsign: p.callsign,
+        accountId: p.accountId,
+        heroClass: p.heroClass,
+        ready: false,
+        connected: true,
+      });
+      const spec = HEROES[p.heroClass];
+      // Hero id == player id; saved ability allocations apply at match start (R-31/R-43).
+      st.heroes.set(p.playerId, {
+        id: p.playerId,
+        playerId: p.playerId,
+        accountId: p.accountId,
+        heroClass: p.heroClass,
+        pos: COLONY_MAP.teamSpawn,
+        hp: spec.maxHp,
+        maxHp: spec.maxHp,
+        alive: true,
+        respawnAt: null,
+        facing: 0,
+        lastDamagedAt: null,
+        basicAttackCounter: 0,
+        abilities: { Q: profile.abilities.Q, E: profile.abilities.E },
+        cooldownUntil: { Q: 0, E: 0 },
+        statusEffects: [],
+        lastBasicAttackAt: null,
+      });
+    }
+    rec.emit({ type: 'match_setup', players: players.map((p) => p.playerId) });
+    return rec.outcome({ players: players.length });
+  }
+
+  /** Rematch (R-07): full match-state reset, same party/classes; profiles persist. */
+  resetMatch(): CommandOutcome {
+    const specs = [...this.state.players.values()]
+      .filter((p) => p.connected)
+      .map((p) => ({
+        playerId: p.id,
+        callsign: p.callsign,
+        accountId: p.accountId,
+        heroClass: p.heroClass ?? 'gunslinger',
+      }));
+    const outcome = this.setupMatch(specs);
+    outcome.events.push({ type: 'match_reset' });
+    return outcome;
+  }
+
+  /** Spawn the current wave's monsters at its active entry tunnels (T-17). */
+  spawnWave(): CommandOutcome {
+    const rec = new Recorder();
+    const st = this.state;
+    const spec = waveSpec(st.wave.number);
+    const tunnels = spec.activeTunnels.map((i) => COLONY_MAP.entryTunnels[i]!);
+    const order: MonsterType[] = ['shambler', 'ravager', 'spitter', 'burrower', 'bull_behemoth'];
+    const spawned: string[] = [];
+    let idx = 0;
+    for (const type of order) {
+      const count = spec.composition[type] ?? 0;
+      const mSpec = MONSTERS[type];
+      for (let k = 0; k < count; k++) {
+        const tunnel = tunnels[idx % tunnels.length]!;
+        // Deterministic jitter so spawns don't stack (R-54: same wave, same result).
+        const jx = (((idx * 7) % 5) - 2) * 0.9;
+        const jy = (((idx * 3) % 5) - 2) * 0.9;
+        const id = `m${st.nextEntityId++}`;
+        st.monsters.set(id, {
+          id,
+          type,
+          pos: [tunnel.pos[0] + jx, tunnel.pos[1] + jy],
+          hp: mSpec.hp,
+          maxHp: mSpec.hp,
+          alive: true,
+          damage: mSpec.damage,
+          bounty: mSpec.bounty,
+          baseSpeed: mSpec.speed,
+          currentSpeed: mSpec.speed,
+          targetId: null,
+          statusEffects: [],
+          lastAttackAt: null,
+          lastCreditPlayerId: null,
+        });
+        st.wave.livingMonsterIds.push(id);
+        spawned.push(id);
+        rec.emit({
+          type: 'monster_spawned',
+          monster_id: id,
+          monster_type: type,
+          pos: [tunnel.pos[0] + jx, tunnel.pos[1] + jy],
+          tunnel_id: tunnel.id,
+        });
+        idx++;
+      }
+    }
+    rec.emit({ type: 'wave_spawned', wave: st.wave.number, count: spawned.length });
+    return rec.outcome({ wave: st.wave.number, spawned });
+  }
+
+  /** R-05 partial preview: which tunnels activate for the upcoming wave —
+   * never the composition. */
+  upcomingEntryTunnels(): { wave: number; tunnel_ids: string[] } {
+    const wave = Math.max(1, this.state.wave.number);
+    const spec = waveSpec(wave);
+    return {
+      wave,
+      tunnel_ids: spec.activeTunnels.map((i) => COLONY_MAP.entryTunnels[i]!.id),
+    };
+  }
+
+  /** S5 interstitial data (R-04). */
+  interstitialData(): { wave: number; bounty_earned: number; civilians_remaining: number } {
+    return {
+      wave: this.state.wave.number,
+      bounty_earned: this.state.wave.bountyEarnedThisWave,
+      civilians_remaining: this.totalCivilians(),
+    };
+  }
+
+  private damageBarricade(rec: Recorder, pl: PlaceableState, damage: number): void {
+    const from = pl.hp ?? 0;
+    pl.hp = Math.max(0, from - damage);
+    rec.change(pl.id, 'hp', from, pl.hp);
+    rec.emit({ type: 'placeable_damaged', placeable_id: pl.id, amount: damage });
+    if (pl.hp === 0 && pl.exists) {
+      pl.exists = false;
+      rec.change(pl.id, 'exists', true, false);
+      rec.emit({ type: 'placeable_destroyed', placeable_id: pl.id });
+    }
+  }
+
+  /** Gate every monster hit through the once-per-second cadence (T-15, R-18).
+   * The boundary is inclusive, matching the G-019 convention. Per monster. */
+  tryMonsterAttack(monsterId: string): CommandOutcome {
+    const rec = new Recorder();
+    const st = this.state;
+    const m = st.monsters.get(monsterId);
+    if (!m || !m.alive) return rec.outcome({ attacked: false, reason: 'dead' });
+    if (st.phase !== 'combat') return rec.outcome({ attacked: false, reason: 'wrong_phase' });
+    if (!m.targetId) return rec.outcome({ attacked: false, reason: 'no_target' });
+    if (
+      m.lastAttackAt !== null &&
+      st.simElapsed - m.lastAttackAt < this.config.monsterAttackIntervalSeconds
+    ) {
+      return rec.outcome({ attacked: false, reason: 'cooldown' });
+    }
+
+    const targetPos = this.entityPos(m.targetId);
+    if (!targetPos) return rec.outcome({ attacked: false, reason: 'invalid_target' });
+    const reach = this.attackReach(m.type, m.targetId);
+    if (distance(m.pos, targetPos) > reach) {
+      return rec.outcome({ attacked: false, reason: 'out_of_range' });
+    }
+
+    const hotspot = st.hotspots.get(m.targetId);
+    const hero = st.heroes.get(m.targetId);
+    const placeable = st.placeables.get(m.targetId);
+    if (hotspot && hotspot.civilians >= 1) {
+      this.mergeInto(
+        rec,
+        this.applyHotspotAttack({ attackerId: m.id, damage: m.damage, targetId: hotspot.id }),
+      );
+    } else if (hero && hero.alive) {
+      this.mergeInto(
+        rec,
+        this.applyHeroDamage({ attackerId: m.id, damage: m.damage, targetId: hero.id }),
+      );
+    } else if (placeable && placeable.exists && placeable.type === 'barricade') {
+      this.damageBarricade(rec, placeable, m.damage);
+    } else {
+      return rec.outcome({ attacked: false, reason: 'invalid_target' });
+    }
+    m.lastAttackAt = st.simElapsed;
+    return rec.outcome({ attacked: true, target_id: m.targetId });
+  }
+
+  /** Advance every living targeting monster toward its target (T-18). The sim
+   * owns HOW FAR (speed × dt, honouring slows); the injected path oracle owns
+   * WHICH WAY (R-18 navmesh stays in the shell). */
+  moveMonsters(dt: number): CommandOutcome {
+    const rec = new Recorder();
+    const st = this.state;
+    if (st.phase !== 'combat') return rec.outcome({ moved: 0 });
+    let moved = 0;
+    for (const m of st.monsters.values()) {
+      if (!m.alive || !m.targetId) continue;
+      const targetPos = this.entityPos(m.targetId);
+      if (!targetPos) continue;
+      const stopAt = this.attackReach(m.type, m.targetId);
+      const d = distance(m.pos, targetPos);
+      if (d <= stopAt) continue;
+      const dir = this.pathOracle.direction(m.pos, targetPos);
+      const step = Math.min(m.currentSpeed * dt, d - stopAt);
+      m.pos = [m.pos[0] + dir[0] * step, m.pos[1] + dir[1] * step];
+      moved++;
+    }
+    return rec.outcome({ moved });
+  }
+
+  /** Hero movement on a commanded direction (R-30); dead heroes do not move. */
+  moveHero(heroId: string, dir: Vec2, dt: number): CommandOutcome {
+    const rec = new Recorder();
+    const hero = this.state.heroes.get(heroId);
+    if (!hero || !hero.alive) return rec.outcome({ moved: false });
+    const len = Math.hypot(dir[0], dir[1]);
+    if (len === 0) return rec.outcome({ moved: false });
+    const speed = HEROES[hero.heroClass].moveSpeed;
+    const [hx, hy] = COLONY_MAP.halfExtents;
+    const nx = hero.pos[0] + (dir[0] / len) * speed * dt;
+    const ny = hero.pos[1] + (dir[1] / len) * speed * dt;
+    hero.pos = [Math.max(-hx, Math.min(hx, nx)), Math.max(-hy, Math.min(hy, ny))];
+    return rec.outcome({ moved: true, pos: hero.pos });
+  }
+
+  /** Set hero aim (faces mouse cursor, R-30). Shell-supplied each frame. */
+  setHeroFacing(heroId: string, facing: number): void {
+    const hero = this.state.heroes.get(heroId);
+    if (hero) hero.facing = facing;
+  }
+
+  /** Med stations heal heroes 5 HP/s in radius 5 (R-23). */
+  tickMedStations(dt: number): CommandOutcome {
+    const rec = new Recorder();
+    const st = this.state;
+    for (const pl of st.placeables.values()) {
+      if (!pl.exists || pl.type !== 'med_station') continue;
+      const rate = PLACEABLES.med_station.healPerSecond!;
+      const radius = PLACEABLES.med_station.healRadius!;
+      for (const hero of st.heroes.values()) {
+        if (!hero.alive || hero.hp >= hero.maxHp) continue;
+        if (distance(hero.pos, pl.pos) <= radius) {
+          hero.hp = Math.min(hero.maxHp, hero.hp + rate * dt);
+        }
+      }
+    }
+    return rec.outcome({});
+  }
+
+  /** Out-of-combat regen: 2 HP/s after 5s untouched (R-35); stacks with med. */
+  tickHeroRegen(dt: number): CommandOutcome {
+    const rec = new Recorder();
+    const st = this.state;
+    for (const hero of st.heroes.values()) {
+      if (!hero.alive || hero.hp >= hero.maxHp) continue;
+      const untouched =
+        hero.lastDamagedAt === null ||
+        st.simElapsed - hero.lastDamagedAt >= this.config.heroRegenDelaySeconds;
+      if (untouched) {
+        hero.hp = Math.min(hero.maxHp, hero.hp + this.config.heroRegenPerSecond * dt);
+      }
+    }
+    return rec.outcome({});
+  }
+
+  private applyLassoTo(rec: Recorder, m: MonsterState, durationMult: number): void {
+    const spec = HEROES.rancher.abilities.Q;
+    const mult = spec.slowMultiplier ?? 0.5;
+    const duration = (spec.slowDurationSeconds ?? 3.0) * durationMult;
+    const expiresAt = this.state.simElapsed + duration;
+    const effectsFrom = m.statusEffects;
+    const speedFrom = m.currentSpeed;
+    const newSpeed = m.baseSpeed * mult;
+    m.currentSpeed = newSpeed;
+    rec.change(m.id, 'current_speed', speedFrom, newSpeed);
+    const newEffects = [
+      ...effectsFrom.filter((e) => e.type !== 'lasso_slow'),
+      { type: 'lasso_slow', expires_at: expiresAt },
+    ];
+    rec.change(m.id, 'status_effects', effectsFrom, newEffects);
+    m.statusEffects = newEffects;
+    rec.emit({ type: 'status_applied', status: 'lasso_slow', target_id: m.id });
+  }
+
+  /** Production Q/E cast path: unlock + cooldown gated, rank-scaled (R-31/32). */
+  castAbility(req: {
+    casterId: string;
+    slot: AbilitySlot;
+    aimDir?: Vec2;
+    targetId?: string;
+    entitiesOnLine?: string[];
+  }): CommandOutcome {
+    const rec = new Recorder();
+    const st = this.state;
+    const hero = st.heroes.get(req.casterId);
+    if (!hero || !hero.alive) {
+      rec.emit({ type: 'ability_rejected', reason: 'dead', hero_id: req.casterId });
+      return rec.outcome({ accepted: false, slot: req.slot, rejection_reason: 'dead' });
+    }
+    const rank = hero.abilities[req.slot];
+    const reject = (reason: string): CommandOutcome => {
+      rec.emit({ type: 'ability_rejected', reason, hero_id: hero.id, slot: req.slot });
+      return rec.outcome({ accepted: false, slot: req.slot, rejection_reason: reason });
+    };
+    if (rank === 0) return reject('locked');
+    if (st.simElapsed < hero.cooldownUntil[req.slot]) return reject('cooldown');
+
+    const classSpec = HEROES[hero.heroClass];
+    const ability = classSpec.abilities[req.slot];
+    const rankMult = 1 + classSpec.rankMultiplier * (rank - 1);
+    const cooldown = classSpec.cooldowns[req.slot];
+    hero.cooldownUntil[req.slot] = st.simElapsed + cooldown;
+    rec.emit({ type: 'ability_cast', hero_id: hero.id, slot: req.slot, ability: ability.name });
+
+    const line = req.entitiesOnLine ?? [];
+    const creditAndDamage = (m: MonsterState, dmg: number): void => {
+      this.damageMonster(rec, m, dmg);
+      m.lastCreditPlayerId = hero.playerId;
+      rec.emit({ type: 'monster_damaged', monster_id: m.id, amount: dmg, by: hero.id });
+    };
+    const firstLivingOnLine = (): MonsterState | null => {
+      for (const id of line) {
+        const m = st.monsters.get(id);
+        if (m?.alive) return m;
+      }
+      return null;
+    };
+
+    switch (ability.name) {
+      case 'fan_the_hammer': {
+        const dmg = Math.round((ability.damage ?? 15) * rankMult);
+        for (let shot = 0; shot < (ability.shots ?? 6); shot++) {
+          const m = firstLivingOnLine();
+          if (!m) break;
+          creditAndDamage(m, dmg);
+        }
+        break;
+      }
+      case 'deadeye': {
+        const dmg = Math.round((ability.damage ?? 60) * rankMult);
+        for (const id of line) {
+          const m = st.monsters.get(id);
+          if (m?.alive) creditAndDamage(m, dmg); // piercing: every monster on the line
+        }
+        break;
+      }
+      case 'lasso': {
+        const m = req.targetId ? st.monsters.get(req.targetId) : firstLivingOnLine();
+        if (m?.alive) this.applyLassoTo(rec, m, rankMult);
+        break;
+      }
+      case 'stampede': {
+        const dir = req.aimDir ?? [1, 0];
+        const len = Math.hypot(dir[0], dir[1]) || 1;
+        const ux = dir[0] / len;
+        const uy = dir[1] / len;
+        const dash = ability.dashDistance ?? 6;
+        const [hx, hy] = COLONY_MAP.halfExtents;
+        hero.pos = [
+          Math.max(-hx, Math.min(hx, hero.pos[0] + ux * dash)),
+          Math.max(-hy, Math.min(hy, hero.pos[1] + uy * dash)),
+        ];
+        const dmg = Math.round((ability.damage ?? 30) * rankMult);
+        const kb = ability.knockback ?? 3;
+        for (const id of line) {
+          const m = st.monsters.get(id);
+          if (!m?.alive) continue;
+          creditAndDamage(m, dmg);
+          if (m.alive) m.pos = [m.pos[0] + ux * kb, m.pos[1] + uy * kb];
+        }
+        break;
+      }
+      case 'whirl': {
+        const dmg = Math.round((ability.damage ?? 35) * rankMult);
+        const radius = ability.radius ?? 3.5;
+        const targets = [...st.monsters.values()]
+          .filter((m) => m.alive && distance(m.pos, hero.pos) <= radius)
+          .sort((a, b) => (a.id < b.id ? -1 : 1));
+        for (const m of targets) creditAndDamage(m, dmg);
+        break;
+      }
+      case 'bulwark': {
+        const expiresAt = st.simElapsed + (ability.durationSeconds ?? 2.0) * rankMult;
+        const effectsFrom = hero.statusEffects;
+        const newEffects = [
+          ...effectsFrom.filter((e) => e.type !== 'bulwark'),
+          { type: 'bulwark', expires_at: expiresAt },
+        ];
+        rec.change(hero.id, 'status_effects', effectsFrom, newEffects);
+        hero.statusEffects = newEffects;
+        rec.emit({ type: 'status_applied', status: 'bulwark', target_id: hero.id });
+        break;
+      }
+    }
+
+    return rec.outcome({
+      accepted: true,
+      slot: req.slot,
+      ability: ability.name,
+      cooldown_until: hero.cooldownUntil[req.slot],
+    });
+  }
+
+  /** Reap monsters that died to traps/turrets/abilities: pay bounty, credit XP,
+   * complete the wave — the composition the fixtures test as two operations. */
+  settleDeaths(): CommandOutcome {
+    const rec = new Recorder();
+    const st = this.state;
+    for (const id of [...st.wave.livingMonsterIds]) {
+      const m = st.monsters.get(id);
+      if (!m || m.alive) continue;
+      const bounty = m.bounty;
+      const credit = m.lastCreditPlayerId;
+      this.mergeInto(rec, this.recordMonsterKill({ monsterId: id, killerHeroId: credit }));
+      if (credit) {
+        const player = st.players.get(credit);
+        if (player && st.profiles.has(player.accountId)) {
+          this.mergeInto(
+            rec,
+            this.awardKillXp({ heroId: credit, accountId: player.accountId, bounty }),
+          );
+        }
+      }
+    }
+    return rec.outcome({});
+  }
+
+  /** Mid-match disconnect (R-53): hero despawns, monsters retarget naturally. */
+  setPlayerDisconnected(playerId: string): CommandOutcome {
+    const rec = new Recorder();
+    const st = this.state;
+    const player = st.players.get(playerId);
+    if (!player) return rec.outcome({});
+    player.connected = false;
+    const hero = st.heroes.get(playerId);
+    if (hero && hero.alive) {
+      hero.alive = false;
+      rec.change(hero.id, 'alive', true, false);
+    }
+    rec.emit({ type: 'player_disconnected', player_id: playerId });
+    return rec.outcome({ player_id: playerId });
   }
 }
 

@@ -291,6 +291,7 @@ function addMonster(sim: MatchSim, m: Json): void {
     targetId: m.target_id ?? null,
     statusEffects: [],
     lastAttackAt: null,
+    lastCreditPlayerId: null,
   });
 }
 

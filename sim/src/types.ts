@@ -42,6 +42,8 @@ export interface MonsterState {
   targetId: string | null;
   statusEffects: StatusEffect[];
   lastAttackAt: number | null;
+  /** Player credited for the last damage (kill credit: R-40; turret → placer). */
+  lastCreditPlayerId: string | null;
 }
 
 export interface HeroState {
