@@ -4,8 +4,9 @@
     {
       "name": "client",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "cd /Users/kellyhe/Documents/gauntlet/week8-gamev2 && exec npm run dev --workspace client"],
-      "port": 5173
+      "runtimeArgs": ["-c", "cd /Users/kellyhe/Documents/gauntlet/week8-gamev2 && exec npm run dev --workspace client -- --port ${PORT:-5173} --strictPort"],
+      "port": 5173,
+      "autoPort": true
     },
     {
       "name": "bench",

@@ -9,6 +9,7 @@
 import { Scene } from '@babylonjs/core/scene';
 import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
@@ -287,16 +288,32 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   camera.lowerBetaLimit = camera.upperBetaLimit = camera.beta;
   camera.lowerAlphaLimit = camera.upperAlphaLimit = camera.alpha;
 
-  // Zero natural light: a barely-there warm hemispheric floor + amber points.
+  // Warm cavern fill: bright enough that the whole map reads, still amber.
   const ambient = new HemisphericLight('ambient', new Vector3(0, 1, 0), scene);
-  ambient.intensity = 0.34;
-  ambient.diffuse = hex('#5a3a22');
-  ambient.groundColor = hex('#1d0f07');
+  ambient.intensity = 0.85;
+  ambient.diffuse = hex('#8a5c36');
+  ambient.groundColor = hex('#4a3320');
   ambient.specular = Color3.Black();
 
-  // Atmosphere: warm exponential fog in the sienna near-black.
+  // Key light angled with the camera so the cluster walls facing the view
+  // (and their side faces) pick up shape — hemispheric alone leaves the
+  // vertical carved-rock sides flat/dark.
+  const key = new DirectionalLight('key', new Vector3(0.45, -0.85, 0.6), scene);
+  key.intensity = 0.55;
+  key.diffuse = hex('#c9925a');
+  key.specular = Color3.Black();
+
+  // Opposing fill so cluster faces angled away from the key don't fall to
+  // black — dimmer and cooler-amber to keep the key's shaping legible.
+  const fill = new DirectionalLight('fill', new Vector3(-0.5, -0.7, -0.4), scene);
+  fill.intensity = 0.4;
+  fill.diffuse = hex('#8a5c36');
+  fill.specular = Color3.Black();
+
+  // Atmosphere: warm exponential fog in the sienna near-black (thinned so the
+  // far edge of the colony stays visible from the locked camera).
   scene.fogMode = Scene.FOGMODE_EXP2;
-  scene.fogDensity = 0.009;
+  scene.fogDensity = 0.004;
   scene.fogColor = hex('#1a0d06');
 
   const glow = new GlowLayer('glow', scene);
@@ -398,14 +415,16 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
 
   // ---- Township material bank (06-brief tiles first, stand-ins until then).
   // Carved rock dominates; timber/brass wear rides the lintel walls (~30%).
-  const carvedA = townshipMaterial(scene, 'mat_carved_home', 'carved-home-wall', '/art/textures/sandstone-wall_v1', '#5a3d28');
-  const carvedB = townshipMaterial(scene, 'mat_carved_home_b', 'carved-home-wall', '/art/textures/sandstone-wall_v1', '#54382a', 3, 2);
-  const masonry = townshipMaterial(scene, 'mat_masonry', 'stacked-masonry-wall', '/art/textures/colony-wall_v1', '#4e3626');
-  const masonryB = townshipMaterial(scene, 'mat_masonry_b', 'stacked-masonry-wall', '/art/textures/colony-wall_v1', '#463122', 2.6, 2.6);
-  const lintel = townshipMaterial(scene, 'mat_lintel', 'township-lintel-wall', '/art/textures/saloon-planking_v2', '#5c4026');
-  const flatRoof = townshipMaterial(scene, 'mat_flat_roof', 'flat-rock-roof', '/art/textures/cracked-soil_v1', '#3d2b1c', 1.5, 1.5);
-  const stairsMat = townshipMaterial(scene, 'mat_stairs', 'stone-stairs', '/art/textures/gravel-border_v1', '#4a3524', 1, 4);
-  const bridgeMat = townshipMaterial(scene, 'mat_bridge', 'bridge-planks', '/art/textures/saloon-planking_v2', '#4e3a22', 1, 3);
+  // Tints ride on top of already-dark textures (they multiply) — keep them
+  // mid-bright or the carved-rock sides read as black under the cavern light.
+  const carvedA = townshipMaterial(scene, 'mat_carved_home', 'carved-home-wall', '/art/textures/sandstone-wall_v1', '#82593c');
+  const carvedB = townshipMaterial(scene, 'mat_carved_home_b', 'carved-home-wall', '/art/textures/sandstone-wall_v1', '#7a523e', 3, 2);
+  const masonry = townshipMaterial(scene, 'mat_masonry', 'stacked-masonry-wall', '/art/textures/colony-wall_v1', '#724f38');
+  const masonryB = townshipMaterial(scene, 'mat_masonry_b', 'stacked-masonry-wall', '/art/textures/colony-wall_v1', '#664732', 2.6, 2.6);
+  const lintel = townshipMaterial(scene, 'mat_lintel', 'township-lintel-wall', '/art/textures/saloon-planking_v2', '#855d38');
+  const flatRoof = townshipMaterial(scene, 'mat_flat_roof', 'flat-rock-roof', '/art/textures/cracked-soil_v1', '#5c412b', 1.5, 1.5);
+  const stairsMat = townshipMaterial(scene, 'mat_stairs', 'stone-stairs', '/art/textures/gravel-border_v1', '#6b4d34', 1, 4);
+  const bridgeMat = townshipMaterial(scene, 'mat_bridge', 'bridge-planks', '/art/textures/saloon-planking_v2', '#715432', 1, 3);
   const awningMat = townshipMaterial(scene, 'mat_awning', 'bazaar-awning', null, '#5e3c26', 1.4, 1);
   const depotMat = townshipMaterial(scene, 'mat_depot', 'depot-door', '/art/textures/metal-floor-plate_v2', '#4a4038', 1, 1);
   const deckMat = surfaceMaterial(scene, 'mat_deck', '/art/textures/colony-decking_v1', '#54402c', 3, 3);

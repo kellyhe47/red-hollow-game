@@ -71,6 +71,16 @@ export class GameShell {
     this.input = new InputController(this.scene, this.env.camera);
     this.input.attach(canvas);
 
+    // Opening-sequence music: browsers gate audio behind a user gesture, so
+    // the eerie 'hollow' theme starts on the first click/keypress at the title.
+    const kickMusic = () => {
+      if (this.lastSnapshot?.phase !== 'combat') this.audio.playMusic('hollow');
+      window.removeEventListener('pointerdown', kickMusic);
+      window.removeEventListener('keydown', kickMusic);
+    };
+    window.addEventListener('pointerdown', kickMusic);
+    window.addEventListener('keydown', kickMusic);
+
     this.ui = new UIController(uiRoot, {
       hostGame: async (callsign) => {
         this.audio.uiTwang();
@@ -158,6 +168,7 @@ export class GameShell {
     this.binder.sync(emptySnapshot(), 0);
     this.clearGhost();
     this.ui.resetToTitle();
+    this.audio.playMusic('hollow');
   }
 
   private uiWorldTexture(url: string): Texture | null {
@@ -268,16 +279,19 @@ export class GameShell {
           this.interstitialActive = true;
           this.ui.updateInterstitial(this.authority!.interstitial());
           this.audio.waveClear();
+          this.audio.playMusic('hollow'); // relief: back to the eerie calm
           break;
         case 'planning_started':
           this.interstitialActive = false;
           this.camPan.setAll(0);
+          this.audio.playMusic('hollow');
           break;
         case 'combat_started':
           this.selectedShopItem = null;
           this.clearGhost();
           this.camPan.setAll(0);
           this.audio.waveStart();
+          this.audio.playMusic('combat'); // monsters out — darker theme
           break;
         case 'monster_damaged': {
           this.binder.flash(ev['monster_id'] as string, snap.simElapsed);
@@ -348,6 +362,7 @@ export class GameShell {
             snap.heroes.find((h) => h.id === targetId)?.pos ??
             snap.hotspots.find((h) => h.id === targetId)?.pos ??
             snap.placeables.find((p) => p.id === targetId)?.pos;
+          this.audio.monsterAttack(ev['monster_type'] as string);
           if (m && target) {
             if (ev['monster_type'] === 'spitter') {
               this.vfx.stretched('acid-glob', toV3(m.pos, 1.4), toV3(target, 1.0), 0.6, 0.22);
@@ -386,7 +401,11 @@ export class GameShell {
         case 'placeable_sold':
           this.audio.purchase();
           break;
+        case 'monster_killed':
+          this.audio.monsterDeath();
+          break;
         case 'match_defeat':
+          this.audio.stopMusic(0.6);
           this.audio.defeat();
           break;
         case 'level_up':
