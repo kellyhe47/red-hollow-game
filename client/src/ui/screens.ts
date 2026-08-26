@@ -400,7 +400,7 @@ export class UIController {
       const ss = Math.floor(remaining % 60).toString().padStart(2, '0');
       middle = `<span class="stat hud-timer">⏱ ${mm}:${ss}</span>`;
     } else {
-      middle = `<span class="stat"><img class="ico" src="/art/icons/wave-skull_v1_256.png" alt="">monsters left <b>${snap.wave.livingMonsterIds.length}</b></span>`;
+      middle = `<span class="stat"><img class="ico" src="/art/icons/wave-skull_v1_256.png" alt="">monsters left <b>${snap.wave.livingMonsterIds.length + snap.wave.spawnQueue.length}</b></span>`;
     }
 
     this.hudTop.innerHTML = `
