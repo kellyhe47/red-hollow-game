@@ -40,6 +40,16 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       isnet-matted `_rgba`), logged in asset-log.csv; recipe = "Animation-pose rung" in
       `docs/comfy-prompts/02-characters-agent.md`; workflow `character_ipadapter.json` updated
       (parked VAEEncode img2img rung). Remaining 7 characters queued behind owner review.
+- [x] **Bull Behemoth animation keyframes** (2026-08-27, characters-anim agent): 6 pose frames →
+      `art/characters/anim/bull-behemoth-anim-*` (walk-a = contact/push, walk-b = passing,
+      ready = head dropped pawing to charge, fire = horn-toss gore, death-fall, death-slump;
+      raw + matted `_rgba`), Tier-1 QA PASS on all six, logged in asset-log.csv; conditioned into
+      `art/characters/cards/bull-behemoth/anim_*` + manifest + client/public copy. Own workflow
+      copy "Characters IPAdapter — bull_behemoth". **Two things for the owner:** (a) the canon is
+      a BIPED minotaur brute, not the quadruped bull the cast list describes — posed to match the
+      shipped cards; (b) Tier-2 openpose is non-diagnostic for this character (0 keypoints on the
+      approved canon itself), so only Tier-1 backs these frames. See the new "Non-human anatomy"
+      section in `docs/comfy-prompts/02-characters-agent.md`.
 - [x] **Rancher animation keyframes** (2026-08-26, characters-anim agent): 6 pose frames →
       `art/characters/anim/rancher-anim-*` (walk-a/b, ready = shotgun leveled, fire = recoil,
       death-fall, death-slump; raw + isnet `_rgba`), all through the mandatory QA gate (T1

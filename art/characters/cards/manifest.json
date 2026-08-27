@@ -77,6 +77,144 @@
       "N": "back",
       "NE": "back",
       "NW": "back_mirror"
+    },
+    "anim_death_fall": {
+      "feet_y": 841,
+      "bbox": [
+        275,
+        189,
+        804,
+        846
+      ],
+      "px_height": 658,
+      "source": "characters/anim/bull-behemoth-anim-death-fall_v1_rgba.png"
+    },
+    "anim_death_fall_mirror": {
+      "feet_y": 841,
+      "bbox": [
+        219,
+        189,
+        748,
+        846
+      ],
+      "px_height": 658,
+      "source": "characters/anim/bull-behemoth-anim-death-fall_v1_rgba.png",
+      "mirrored_from": "anim_death_fall"
+    },
+    "anim_death_slump": {
+      "feet_y": 841,
+      "bbox": [
+        30,
+        352,
+        1023,
+        846
+      ],
+      "px_height": 495,
+      "source": "characters/anim/bull-behemoth-anim-death-slump_v1_rgba.png"
+    },
+    "anim_death_slump_mirror": {
+      "feet_y": 841,
+      "bbox": [
+        0,
+        352,
+        993,
+        846
+      ],
+      "px_height": 495,
+      "source": "characters/anim/bull-behemoth-anim-death-slump_v1_rgba.png",
+      "mirrored_from": "anim_death_slump"
+    },
+    "anim_fire": {
+      "feet_y": 822,
+      "bbox": [
+        159,
+        74,
+        920,
+        827
+      ],
+      "px_height": 754,
+      "source": "characters/anim/bull-behemoth-anim-fire_v1_rgba.png"
+    },
+    "anim_fire_mirror": {
+      "feet_y": 822,
+      "bbox": [
+        103,
+        74,
+        864,
+        827
+      ],
+      "px_height": 754,
+      "source": "characters/anim/bull-behemoth-anim-fire_v1_rgba.png",
+      "mirrored_from": "anim_fire"
+    },
+    "anim_ready": {
+      "feet_y": 822,
+      "bbox": [
+        158,
+        74,
+        899,
+        826
+      ],
+      "px_height": 753,
+      "source": "characters/anim/bull-behemoth-anim-ready_v1_rgba.png"
+    },
+    "anim_ready_mirror": {
+      "feet_y": 822,
+      "bbox": [
+        124,
+        74,
+        865,
+        826
+      ],
+      "px_height": 753,
+      "source": "characters/anim/bull-behemoth-anim-ready_v1_rgba.png",
+      "mirrored_from": "anim_ready"
+    },
+    "anim_walk_a": {
+      "feet_y": 847,
+      "bbox": [
+        179,
+        73,
+        912,
+        847
+      ],
+      "px_height": 775,
+      "source": "characters/anim/bull-behemoth-anim-walk-a_v1_rgba.png"
+    },
+    "anim_walk_a_mirror": {
+      "feet_y": 847,
+      "bbox": [
+        111,
+        73,
+        844,
+        847
+      ],
+      "px_height": 775,
+      "source": "characters/anim/bull-behemoth-anim-walk-a_v1_rgba.png",
+      "mirrored_from": "anim_walk_a"
+    },
+    "anim_walk_b": {
+      "feet_y": 845,
+      "bbox": [
+        225,
+        75,
+        854,
+        847
+      ],
+      "px_height": 773,
+      "source": "characters/anim/bull-behemoth-anim-walk-b_v1_rgba.png"
+    },
+    "anim_walk_b_mirror": {
+      "feet_y": 845,
+      "bbox": [
+        169,
+        75,
+        798,
+        847
+      ],
+      "px_height": 773,
+      "source": "characters/anim/bull-behemoth-anim-walk-b_v1_rgba.png",
+      "mirrored_from": "anim_walk_b"
     }
   },
   "burrower": {

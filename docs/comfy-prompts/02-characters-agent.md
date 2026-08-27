@@ -261,3 +261,65 @@ agents' uncommitted edits. To commit only your own character without clobbering 
 the `HEAD + your rows` version of each shared file, `git add` it, then write the full
 working version back before committing. The index keeps the snapshot; the tree keeps
 everyone's work.
+
+## Non-human anatomy: what changes (2026-08-27, bull_behemoth anim run)
+
+**Read this before running any monster anim set — ravager, burrower and the bull
+all hit these.**
+
+- **§6 calls bull_behemoth a quadruped; the shipped canon is a BIPED.**
+  `bull-behemoth-canon_v1.png` and every committed card view are a bipedal
+  minotaur brute (bull skull, two legs, clawed arms). The anim set was posed as a
+  biped to match the cards and the IPA reference; the *intent* of the direction
+  was kept (walk = ponderous lumber, ready = head dropped/pawing, fire = horn
+  toss, death = the mountain coming down). Check the canon, not the cast list.
+- **Tier-2 openpose is NOT DIAGNOSTIC for non-human characters.** Run the canon
+  control first as the gate says — for the bull it returns `"people": []`, i.e.
+  the preprocessor finds no skeleton at all on the *approved canon*. All six
+  candidates returned exactly the same (0 people), so Tier-2 can neither pass nor
+  fail them. Say "T2 non-diagnostic, canon control = 0 people" in the asset-log
+  row; do not claim a T2 pass. Tier-1 connectivity is the only skeleton-ish
+  evidence you have for these characters — weight it accordingly, and eyeball the
+  matted frame over a contrasting background.
+- **This character will not produce a leg stride.** ~30 hunt frames across
+  `start_at` 0.25→0.38 plus collage and img2img (d0.35–0.55) never left the
+  planted-stance attractor: it either stands or drops to a quadruped lean. What
+  ships is the correct 2-frame heavy cycle anyway — a **contact/push frame**
+  (hunched, legs apart) against a **passing frame** (upright, legs together),
+  normalized to the same height. Don't burn another 10 batches chasing a stride.
+- **Style vs pose is a hard trade on this art.** `start_at` ≤0.30 gives
+  style-distance 0.16–0.24 but static poses; ≥0.32 gives real poses at 0.30–0.35.
+  **The img2img refine does NOT pull a drifted frame back** (measured: 0.352 in →
+  0.352 out at d0.45 with full-range IPA) — it preserves whatever the init is. So
+  hunt inside the low-drift band and build drastic poses by collage, never by
+  raising `start_at`.
+- **Matting: BiRefNet beats isnet on dark-figure-on-lit-haze frames.**
+  `new_session('birefnet-general')` cut clean silhouettes where
+  `isnet-general-use` welded ground ledges and haze halos onto the figure
+  (the bull's `fire` frame gained a full rock slab under isnet). It is not
+  universally better — on `ready` BiRefNet ate into the lit body and pushed
+  style-distance 0.235→0.380 — so **matte with both and pick per frame**, judging
+  the composite over a contrasting background, not the numbers alone.
+- Two deterministic file-ops that saved rerolls (both allowed, both post-process):
+  a small **alpha close** to re-bridge a horn/limb the matte severed, and an
+  **interior-alpha harden** (promote mid-alpha pixels that a morphological close
+  proves are inside the body) to kill see-through freckles that would become
+  holes at the engine's alpha-test threshold.
+
+**Comfy Cloud gotchas found this run:**
+- **A duplicated workflow is TEMPORARY.** Duplicate → retitle → **Cmd+S
+  immediately**. An unsaved copy is silently discarded on the next page load, and
+  its `*` tells you nothing (the rename alone does not persist it). Lost one this
+  way.
+- `/jobs` `workflow_id` is **`app.graph.id`**, not the id inside the saved
+  workflow file and not always the URL hash — after a duplicate those differ.
+  Read `app.graph.id`, or just filter jobs by your `filename_prefix`.
+- **The clipboard-paste upload channel needs a laid-out tab.** A long-idle tab
+  goes to `innerWidth/innerHeight = 0`; the click lands nowhere, Cmd+V silently
+  no-ops, and you queue a run against whatever init was there before (that is how
+  a shambler frame ended up in a bull run). Open a fresh tab with
+  `tabs_create_mcp` to get real layout, and paste onto **verified empty canvas** —
+  compute a free point from the node rects, or screenshot first.
+- Full-res downloads one file at a time are throttled to ~1/min in a background
+  tab. Draw every frame you want onto **one canvas strip** and download that
+  single PNG, then split it locally — six 1024² frames in one ~6s download.
