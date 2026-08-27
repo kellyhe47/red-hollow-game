@@ -138,3 +138,24 @@ widgets/queueing/saving in the same graph WILL clobber each other. Protocol:
 6. Quadrupeds (ravager, burrower, bull_behemoth): walk_a/b = gallop/trot
    phases (front-legs-gathered vs extended); ready = crouch/wind-up;
    fire = lunge/gore/spit strike.
+
+## Field notes from the sawbones anim run (2026-08-26, session 3) — read before your run
+
+**Browser I/O channels (Comfy Cloud, claude-in-chrome):**
+- **Upload = macOS clipboard paste.** `osascript -e 'set the clipboard to (read (POSIX file "<abs>.png") as «class PNGf»)'` → click empty canvas in YOUR tab → Cmd+V. Comfy creates a new LoadImage node with the file already in the input space (byte-exact). Read its `image` widget value, push it into node ⑥/⑦ (`w.options.values.push(v); w.value=v; w.callback(v)`), then `app.graph.remove(newNode)`. Everything else fails: fetch to localhost is blocked by Chrome Private Network Access, base64-through-console is untranscribable, osascript UI scripting has no accessibility grant.
+- **Download** = in-page `fetch('/view?filename=..&subfolder=..&type=output')` → blob → `a[download]` click → lands in `~/Downloads`.
+- **Job attribution:** `/history` is 404 on cloud; `/history_v2` and "latest job" are **account-wide** — concurrent agents WILL cross-read each other's outputs (I pulled a rancher frame mid-run). Always use `GET /jobs`, filter `workflow_id === <your workflow's id from the URL hash>`; `preview_output.display_name` carries your filename_prefix. Per-job files: `GET /jobs/{id}` → `outputs[nodeId].images[]`.
+
+**IPA reference:** use the **canon-on-background** image (`<char>-canon_vN.png`), NEVER the transparent matted card — a transparent ref collapses identity AND style (first sawbones drafts came out as generic cel-shaded knights). Each character's style is its own canon's style (sawbones is ink-lined, gunslinger painterly); style-distance is measured vs `art/characters/cards/<char>/canon.png`.
+
+**Pose ladder that converged (per state):**
+- Identity holds at delayed IPA `start_at 0.25` but poses stay near-standing; `start_at 0.30–0.35` produces real dynamic poses but identity breaks (mutant/skull drift). Resolution: hunt at 0.25–0.30 (batch_size 4 @ 15 steps, bump seed per batch), take the best-POSE frame even if flawed, then **img2img refine d0.40–0.48 @ 28 steps with IPA full-range linear w0.85** — identity comes back, pose survives. Denoise cliffs confirmed again: ≥0.6 re-poses to standing, ≤0.35 is near-verbatim.
+- **Weapon consistency across frames is the hard part.** Prompts cannot grow/shrink a weapon at ≤0.55 denoise, and "hand gripping the handle" will NOT close a pixel gap between fist and handle (5 failed versions). What works: pick the weapon rendering from your first keeper, then **graft that real-pixel blade onto other frames' already-gripped handles** (erase the donor frame's wrong blade with sampled bg color, paste your blade rotated/scaled so its socket overlaps the gripped handle stub, blend d0.35–0.45). Whole-frame rotations for death_fall are fine (rotate matte ~40°, feet unanchored, d0.48).
+- Kneel/slump: squashed-legs collage bounced back to standing even at d0.60; a fresh **kneeling seed-hunt at start_at 0.30** landed it in one batch. Hunt before collaging for poses SD knows well (kneeling, one-knee).
+
+**QA gate mechanics:**
+- Tier-1 torso-hole and scale checks are **bbox-based**: a long weapon or diagonal falling pose inflates the bbox and can false-FAIL torso-holes (sawbones death_fall failed at 51% purely from the flying cleaver widening the bbox — removing the loose weapon dropped it to 27% and read better anyway). If a death frame fails torso-holes, check whether it's geometry before rerolling.
+- Deterministic normalization: uniform-scale to ~94% canon height **capped so figure+weapon fits 1020px wide** (full canon scale clipped the cleaver), translate feet to canon baseline (995 for sawbones). Normalize walk_a and walk_b to the SAME height so the 2-frame cycle doesn't pulse. Strip alpha satellites (scipy largest-component on a>16) AFTER the resize — LANCZOS re-creates flecks.
+- Tier-2: run the openpose rig on your **canon first as a control**. This art style false-positives (sawbones: a second "face" on the belt buckle, floating hand keypoints — present on the approved canon too). Judge candidates on: one connected body skeleton, both hip→knee→ankle chains, no floating LIMB bones — measured against the control's noise floor, and say so in the asset-log row.
+
+**Misc:** `client/public/` is now gitignored — still `cp` the conditioned cards there (runtime needs them on disk), but only repo-side files + the already-tracked manifest go in the commit. Draft cost profile that worked: 3–5 hunt batches (4×15 steps) + 1–2 keeper refines (1×28) per state.
