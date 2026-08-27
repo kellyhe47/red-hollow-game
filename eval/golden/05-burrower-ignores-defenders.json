@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "id": "G-005",
-  "name": "burrower-ignores-barricade",
-  "why": "The Burrower's identity is bypassing static defense; it must target the hotspot even when a barricade blocks the surface path, and ignore heroes.",
+  "name": "burrower-ignores-defenders",
+  "why": "The Burrower's identity is bypassing static defense; it must target the hotspot even with a colonist inside the aggro radius, and ignore heroes.",
   "covers": ["B-003"],
   "case_type": "happy",
-  "traces_to": ["DEC-007", "AUD-5"],
-  "defends_against": "Burrower reuses generic targeting and gets stuck on barricades or distracted by heroes.",
+  "traces_to": ["DEC-007", "AUD-5", "DEC-030"],
+  "defends_against": "Burrower reuses generic targeting and gets stuck on defenders or distracted by heroes.",
   "time_sensitive": false,
   "given": {
     "inputs": {
@@ -15,12 +15,12 @@
         { "id": "hero_a", "kind": "hero", "pos": [1, 0], "alive": true },
         { "id": "hs_saloon", "kind": "hotspot", "pos": [10, 0], "civilians": 8 }
       ],
-      "blockers": [
-        { "id": "bar_1", "kind": "barricade", "pos": [5, 0], "hp": 300, "blocks_path_between": ["m9", "hs_saloon"] }
+      "defenders": [
+        { "id": "col_1", "type": "colonist", "pos": [3, 0], "hp": 150 }
       ]
     },
     "preexisting_state": {},
-    "configuration": {},
+    "configuration": { "defender_aggro_radius": 5.0 },
     "clock": {}
   },
   "when": { "operation": "select_target", "input_refs": ["m9"] },

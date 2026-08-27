@@ -1,19 +1,20 @@
 // MatchHost (T-10): the authority-side spine. Drives every sim tick the sim
 // cannot schedule itself — planning timer, status effects, movement, monster
-// attacks (gated through tryMonsterAttack, R-18), trap edge-triggering, turret
-// cadence, med stations, regen, respawns, death settling, interstitial
+// attacks (gated through tryMonsterAttack, R-18), trap edge-triggering,
+// defender movement and fire cadence, med stations, regen, respawns, death
+// settling, interstitial
 // auto-advance. Runs identically in the server room (co-op) and in-browser
 // (solo). The shell NEVER mutates sim state directly — it calls the command
 // wrappers here, and renders from replicated state + the drained event stream.
 
 import { COLONY_MAP } from '../config/map.js';
 import { HEROES } from '../config/heroes.js';
+import { PLACEABLES, isDefender } from '../config/placeables.js';
 import { distance, type AbilitySlot, type Vec2 } from '../types.js';
 import type { CommandOutcome, SimEvent } from '../recorder.js';
 import type { MatchSim } from '../match-sim.js';
 
 const TRAP_TRIGGER_RADIUS = 1.2;
-const TURRET_FIRE_INTERVAL = 1.0;
 
 export class MatchHost {
   private eventBuffer: SimEvent[] = [];
@@ -186,6 +187,9 @@ export class MatchHost {
     }
 
     this.sim.moveMonsters(dt);
+    // Colonists walk too (DEC-030) — before separation, so the same pass
+    // untangles them from the bodies they just closed on.
+    this.execute(this.sim.moveDefenders(dt));
     // Body separation: no creature interpenetrates another (spawn stacks,
     // knockback landings, packs converging on one target all untangle here).
     this.sim.resolveUnitCollisions();
@@ -197,10 +201,11 @@ export class MatchHost {
     }
 
     if ((st.phase as string) === 'combat') {
-      for (const t of st.placeables.values()) {
-        if (!t.exists || t.type !== 'turret') continue;
-        if (t.lastFiredAt === null || st.simElapsed - t.lastFiredAt >= TURRET_FIRE_INTERVAL) {
-          this.execute(this.sim.turretTick(t.id));
+      for (const d of [...st.placeables.values()]) {
+        if (!d.exists || !isDefender(d.type)) continue;
+        const interval = PLACEABLES[d.type].fireInterval ?? 1.0;
+        if (d.lastFiredAt === null || st.simElapsed - d.lastFiredAt >= interval) {
+          this.execute(this.sim.defenderTick(d.id));
         }
       }
       this.execute(this.sim.tickMedStations(dt));

@@ -45,7 +45,7 @@ export const PLACEABLES: Record<PlaceableType, PlaceableSpec> = {
   },
   spike_trap: { cost: 75, damage: 30, triggers: 10 },
   dynamite_trap: { cost: 150, damage: 150, blastRadius: 3.0 },
-  turret: { cost: 250, hp: 200, damage: 20, range: 8.0, fireInterval: 1.0 },
+  turret: { cost: 250, hp: 200, damage: 20, range: 8.0, fireInterval: 1.0, radius: 0.6 },
   med_station: { cost: 200, healPerSecond: 5, healRadius: 5.0, healBudget: 240 },
 };
 

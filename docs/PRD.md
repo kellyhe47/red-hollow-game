@@ -7,7 +7,7 @@
 
 Precedence order when artifacts conflict:
 
-1. **Golden fixtures** — `eval/golden/*.json` (31 cases, 20 behaviors, manifest in `eval/golden-manifest.json`). These are the acceptance contract for all simulation rules. `python3 eval/verify_fixtures.py` and the structural validator must both pass; expectation changes are spec changes.
+1. **Golden fixtures** — `eval/golden/*.json` (37 cases, 22 behaviors, manifest in `eval/golden-manifest.json`). These are the acceptance contract for all simulation rules. `python3 eval/verify_fixtures.py` and the structural validator must both pass; expectation changes are spec changes.
 2. **This PRD** — the why, the numbered requirements, and everything fixtures can't express (feel, art, netcode).
 3. **Wireframes** — `docs/ui-wireframes.html` (7 screens + states), `docs/architecture.excalidraw` (system diagram, checker-verified).
 
@@ -50,7 +50,7 @@ Combat feel is modeled on League of Legends (`[decided]` DEC-016): cooldown-gate
 
 ## 5. Monsters & AI
 
-- **R-16** `[source]` Monsters are data-configured (stats in JSON/TS config modules); baseline AI: **auto-attack the nearest available target** — nearest of {living hero, hotspot with ≥1 civilian} by distance, ties to lowest entity id (G-001..G-003; DEC-003). A barricade blocking the path becomes the target until destroyed (G-004).
+- **R-16** `[source]` Monsters are data-configured (stats in JSON/TS config modules); baseline AI: **auto-attack the nearest available target** — nearest of {living hero, hotspot with ≥1 civilian} by distance, ties to lowest entity id (G-001..G-003; DEC-003). A defensive placeable with HP (Colonist, Turret) standing within the **defender aggro radius** (5.0, config-tunable) joins that candidate list and is chewed down like any other target (G-004); defenders outside that radius never pull a monster off the civilians (G-032, DEC-030).
 - **R-17** `[decided]` DEC-007 + AUD-5 — Roster (5 types):
 
 | Type | HP | Dmg | Speed | Bounty=XP | Note |
@@ -58,11 +58,11 @@ Combat feel is modeled on League of Legends (`[decided]` DEC-016): cooldown-gate
 | Shambler (ex-colonist) | 60 | 10 | 2.0 | 10 | baseline swarm |
 | Ravager (mutant cattle-dog) | 40 | 8 | 5.0 | 15 | fast |
 | Spitter (ex-colonist) | 50 | 12 | 2.0 | 20 | ranged acid, range 10 |
-| Burrower (mutant hog) | 80 | 15 | 2.5 | 30 | ignores barricades & heroes; tunnels to nearest civilian hotspot (G-005) |
+| Burrower (mutant hog) | 80 | 15 | 2.5 | 30 | ignores defenders & heroes; tunnels to nearest civilian hotspot (G-005) |
 | Bull Behemoth (ex-livestock) | 400 | 40 | 1.5 | 50 | tank; one hit kills up to 4 civilians — ceil(40/10), clamped by remaining count (G-007) |
 
   All stats `[decided]`, tunable in config without code changes; bounty table is fixture-locked (verify_fixtures BOUNTIES).
-- **R-18** `[decided]` Monsters attack once per second; movement uses navmesh paths (Recast-based navmesh via `recast-navigation-js`; Burrower path ignores barricade obstacles).
+- **R-18** `[decided]` Monsters attack once per second; movement uses navmesh paths (Recast-based navmesh via `recast-navigation-js`). Nothing a player places blocks a path (DEC-030 retired the barricade) — defenders are engaged by proximity, not by obstruction.
 - **R-19** `[decided]` Wave table (per-wave composition, counts, active entry points) lives in config. Difficulty ramps: wave 1 ≈ 6 Shamblers; Behemoths appear from wave 5; wave 10 ≈ 30 mixed monsters from all 4 tunnels. **Waves 1–10 are authored; beyond wave 10 composition continues procedurally** via config-driven scaling (per-wave count multiplier, mix drawn from the late-game distribution) so the ramp never stops (DEC-028). Exact table and scaling are implementation-time config, playtested; not fixture-locked.
 
 ## 6. Economy & placeables
@@ -72,17 +72,19 @@ Combat feel is modeled on League of Legends (`[decided]` DEC-016): cooldown-gate
 - **R-22** `[decided]` DEC-011 — During planning, placeables sell for `floor(cost/2)` refunded to the pool (G-022).
 - **R-23** `[decided]` DEC-023 — Catalog; *mechanics* are fixture-locked (spike-trap trigger count & break G-027, turret nearest-in-range G-028, dynamite single-use AoE G-029), numeric stats config-tunable:
 
-| Placeable | Cost | Effect |
-|---|---|---|
-| Barricade | 100 | 300 HP wall; blocks monster paths (not Burrowers) |
-| Spike Trap | 75 | 30 dmg per monster crossing; 10 triggers then breaks |
-| Dynamite Trap | 150 | 150 dmg AoE, single use |
-| Turret | 250 | 20 DPS, range 8, targets nearest monster |
-| Med Station | 200 | heals heroes 5 HP/s in radius 5 |
+| Placeable | Cost | Effect | Lifespan |
+|---|---|---|---|
+| Colonist | 125 | mobile defender; pistol 12 dmg/s, range 6; advances on the nearest monster it can engage without leaving an 8.0 leash from its post, and walks back when the field clears (G-034, G-036, G-037) | 150 HP |
+| Spike Trap | 75 | 30 dmg per monster crossing | 10 triggers, then breaks (G-027) |
+| Dynamite Trap | 150 | 150 dmg AoE | single use (G-029) |
+| Turret | 250 | 20 dmg/s, range 8, targets nearest monster (G-028) | 200 HP (G-033) |
+| Med Station | 200 | heals heroes 5 HP/s in radius 5 | 240 HP restored, then expires (G-035) |
+
+  **Every placeable expires** (DEC-030). Colonists and turrets are HP bodies monsters attack and destroy; the med station spends a finite heal budget, counted in HP *actually restored* (a full-health hero parked on it costs nothing) and clamped so the last tick never overspends.
 
 - **R-24** `[decided]` Placement zones: anywhere on colony ground except inside hotspot buildings, on entry tunnel mouths, or overlapping other placeables. Invalid ghost placement is visibly rejected.
 - **R-25** `[decided]` Any player may spend from the shared pool; no votes or locks (co-op negotiation is verbal).
-- **R-26** `[decided]` DEC-019 — **No friendly fire**: hero attacks never damage heroes or placeables (G-030; the placeable half is `[decided]`, extending the owner's decision).
+- **R-26** `[decided]` DEC-019 — **No friendly fire**: hero attacks never damage heroes or placeables, Colonists included (G-030; the placeable half is `[decided]`, extending the owner's decision).
 
 ## 7. Heroes & combat
 
@@ -169,6 +171,7 @@ Authoritative sketch: `docs/ui-wireframes.html` (S1–S7 + cross-cutting states)
 | DEC-027 | **Web platform** (owner, 2026-08-26, supersedes DEC-020): the game is built for and deployed on the web. Engine: **Babylon.js** (TypeScript, WebGL2/WebGPU) — chosen for 3D visual quality (PBR, glow, fog, particles, post-processing for the Lantern Deep look), first-class web deployment, Recast navmesh support, and headless testability (NullEngine). Build: Vite. Sim: pure-TypeScript `GameSim` package, golden fixtures driven by a **Vitest** adapter. Netcode: **Colyseus** Node server — server-authoritative rooms, join codes; solo play runs the sim in-browser. Configs: JSON/TS modules (replace ScriptableObjects). Profiles: server-local SQLite/JSON (unchanged, R-44). Deploy: static-hosted client + small Node server. |
 | DEC-028 | **Endless waves + leaderboard** (owner, 2026-08-26, supersedes DEC-004 and the BRIEF-1 win condition): waves continue indefinitely with an escalating ramp (authored 1–10, procedural scaling beyond, R-19); the match ends only when all civilians are dead (R-02). On defeat, the run is recorded to a persistent global leaderboard with the wave reached and stack-ranked descending (R-45, G-031; entry model refined by DEC-029: one shared board of run entries under a party name, not per-callsign bests). Leaderboard is shown on the Defeat screen and browsable from Title. Username entry is the existing S1 callsign field (R-44). |
 | DEC-029 | **Party-named shared leaderboard** (owner, 2026-08-26, refines DEC-028): solo and party runs share one leaderboard; each defeated run enters as a single ranked entry under a display name the party types on the Defeat screen (host edits; solo default = callsign, party default = joined callsigns; 20s timeout submits the default), with member callsigns listed and the wave reached as the score. |
+| DEC-030 | **Placeable lifespans + the Colonist** (owner, 2026-08-27, revises DEC-023): (a) every defensive placeable expires — Turret gains 200 HP and becomes a body monsters can attack, Med Station gains a 240 HP heal budget; (b) the **Barricade is retired and replaced by the Colonist**, a 125-scrip pistol defender (150 HP, 12 dmg, range 6); (c) **path-blocking is retired entirely** — nothing a player places obstructs a navmesh path, and monsters engage defenders by a 5.0 **aggro radius** instead (owner chose proximity aggro over full nearest-target candidacy so a distant turret never pulls the wave off the civilians); (d) the Colonist **moves**, autonomously, leashed 8.0 to the post it was placed on (owner chose this over player-commanded movement, which would need a new input channel against R-30's reserved mouse buttons, and over hero-following, which would make placement meaningless). Fixture impact: G-004 and G-005 rewritten, G-028/G-030 updated, G-032..G-037 added; behaviors B-002/B-003/B-018 restated and B-021/B-022 added. Retired barricade art stays committed and unreferenced. |
 | DEC-024 | Owner accepted ALL remaining author proposals wholesale (2026-08-24): rematch R-07, map/civilians R-10, stat tables, cooldowns, netcode stack R-50, GameSim seam R-51, passwordless callsign accounts R-44, UX §10, and all other former [proposal] lines |
 
 ### Evidence registry (referenced by fixtures' `traces_to` and requirement tags)

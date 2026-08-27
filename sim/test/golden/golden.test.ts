@@ -7,8 +7,8 @@ import { buildFixture, canonicalize, loadFixtures } from './harness.js';
 const fixtures = loadFixtures();
 
 describe('golden fixtures', () => {
-  it('discovers all 31 fixtures', () => {
-    expect(fixtures).toHaveLength(31);
+  it('discovers all 37 fixtures', () => {
+    expect(fixtures).toHaveLength(37);
   });
 
   for (const fixture of fixtures) {

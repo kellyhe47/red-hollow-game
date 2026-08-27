@@ -103,20 +103,21 @@ describe('T-15 monster attack cadence', () => {
     expect(sim.tryMonsterAttack('m1').result).toMatchObject({ attacked: true });
   });
 
-  it('chews through a barricade and destroys it at 0 HP, releasing the block', () => {
+  it('chews through a defender and destroys it at 0 HP (DEC-030)', () => {
     const sim = attackScenario();
-    sim.state.placeables.set('bar1', {
-      id: 'bar1', type: 'barricade', pos: [1, 1], exists: true, purchaseCost: 100,
-      placedBy: 'p1', hp: 20, maxHp: 300, triggersRemaining: null, lastFiredAt: null,
+    sim.state.placeables.set('col1', {
+      id: 'col1', type: 'colonist', pos: [1, 1], exists: true, purchaseCost: 125,
+      placedBy: 'p1', hp: 20, maxHp: 150, triggersRemaining: null,
+      budgetRemaining: null, budgetMax: null, placementPos: [1, 1], lastFiredAt: null,
     });
     const m = sim.state.monsters.get('m1')!;
-    m.targetId = 'bar1';
+    m.targetId = 'col1';
     const first = sim.tryMonsterAttack('m1');
     expect(first.result).toMatchObject({ attacked: true });
     sim.state.simElapsed += 1;
     const second = sim.tryMonsterAttack('m1');
     expect(second.events.map((e) => e.type)).toContain('placeable_destroyed');
-    expect(sim.state.placeables.get('bar1')!.exists).toBe(false);
+    expect(sim.state.placeables.get('col1')!.exists).toBe(false);
   });
 });
 

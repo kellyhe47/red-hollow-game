@@ -2,18 +2,18 @@
   "schema_version": 1,
   "id": "G-030",
   "name": "hero-attack-passes-allies-and-placeables",
-  "why": "A Gunslinger shot whose line crosses an ally and a barricade before a monster damages only the monster; ally and barricade take zero damage.",
+  "why": "A Gunslinger shot whose line crosses an ally and a colonist before a monster damages only the monster; ally and colonist take zero damage.",
   "covers": ["B-019"],
   "case_type": "negative_control",
-  "traces_to": ["DEC-019"],
-  "defends_against": "Generic hitscan damaging the first collider hit, letting stray shots shred friendly barricades or heroes.",
+  "traces_to": ["DEC-019", "DEC-030"],
+  "defends_against": "Generic hitscan damaging the first collider hit, letting stray shots shred friendly colonists or heroes.",
   "time_sensitive": false,
   "given": {
     "inputs": {
       "attack": { "attacker_id": "hero_gun", "attacker_class": "gunslinger", "damage": 25, "aim_line": [[0, 0], [10, 0]] },
       "entities_on_line": [
         { "id": "hero_saw", "kind": "hero", "pos": [3, 0], "hp": 200 },
-        { "id": "bar_1", "kind": "barricade", "pos": [5, 0], "hp": 300 },
+        { "id": "col_1", "kind": "colonist", "pos": [5, 0], "hp": 150 },
         { "id": "m1", "kind": "monster", "type": "shambler", "pos": [8, 0], "hp": 60, "alive": true }
       ]
     },

@@ -1,6 +1,7 @@
 # Plan — Placeable lifespans + Colonist (replaces Barricade)
 
-Status: **approved by owner 2026-08-27**, not yet implemented.
+Status: **IMPLEMENTED 2026-08-27**. All 8 steps landed; 70 sim tests + 6 client scene tests
+green, and all three eval gates pass (`verify_fixtures`, `verify_claims`, `validate_golden`).
 Owner decisions locked in this doc; fixture/PRD changes below are the owner sign-off
 required by the `eval/golden/` acceptance contract.
 
@@ -126,3 +127,28 @@ Barricade art stays committed and unused — do not delete (CLAUDE.md rule).
 6. Colonist movement + collisions
 7. Client: shop, art keys, HP/budget bars
 8. PRD + DEC updates; art backlog entry
+
+## What landed
+
+- `sim/src/config/placeables.ts` — new catalog + `isDefender` / `isMobileDefender`
+- `sim/src/match-sim.ts` — `removePlaceable`, `nearestMonsterInRange`, `damagePlaceable`,
+  `defenderTick`, `moveDefenders`, med-station budget, defender aggro in `selectTarget`,
+  `attackReach` placeable branch, colonists in `collisionBodies`
+- `sim/src/path-oracle.ts` — `blockingBarricade` and `DeclaredBlockersOracle` deleted;
+  `IPathOracle` is now just `direction`
+- `sim/src/host/match-host.ts` — `moveDefenders` in the tick, defender loop covers both types
+- `sim/test/dec030-placeable-lifespans.test.ts` — 4 host-loop tests for the wiring the
+  fixtures cannot reach (colonist walks/fires/dies, budget drains over a real match,
+  turret chewed down, burrower ignores a colonist post)
+- `eval/` — G-004/G-005 rewritten, G-014/G-028/G-030 updated, G-032..G-037 added,
+  manifest B-002/B-003/B-018 restated + B-021/B-022 added, `verify_fixtures.py`
+  re-derivations rewritten for proximity aggro and extended to the six new cases
+- `client/` — shop entry, colonist placeholder visual, one depletion bar covering both
+  HP and med-station budget, art-key test
+
+## Still open (art, not engine)
+
+The Colonist has no card art yet. It stands as a lantern-lit primitive body and the shop
+uses `icons/civilian_v1_256.png`. `art/BACKLOG.md` carries the request; when the art lands,
+one marked line in `client/src/art/resolver.ts` and one in `client/src/ui/screens.ts`
+finish it. Nothing is blocked in the meantime.

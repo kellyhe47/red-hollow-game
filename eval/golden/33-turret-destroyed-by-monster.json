@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "G-033",
+  "name": "turret-destroyed-by-monster",
+  "why": "A turret is a 200 HP body monsters can chew: the hit that takes its last 10 HP damages it, removes it, and is a legal monster attack.",
+  "covers": ["B-021"],
+  "case_type": "boundary",
+  "traces_to": ["DEC-030"],
+  "defends_against": "Turrets being invulnerable scenery that never expires, or surviving at 0 HP because removal is only wired for one placeable type.",
+  "time_sensitive": false,
+  "given": {
+    "inputs": {
+      "monster": { "id": "m1", "type": "shambler", "pos": [0, 0], "target_id": "t1" },
+      "defender": { "id": "t1", "type": "turret", "pos": [1, 0], "hp": 10, "max_hp": 200 }
+    },
+    "preexisting_state": { "match": { "phase": "combat" } },
+    "configuration": {},
+    "clock": { "sim_elapsed": 5.0 }
+  },
+  "when": { "operation": "try_monster_attack", "input_refs": ["m1"] },
+  "expect": {
+    "exact": {
+      "result": { "attacked": true, "target_id": "t1" },
+      "state_changes": [
+        { "entity": "t1", "field": "exists", "from": true, "to": false },
+        { "entity": "t1", "field": "hp", "from": 10, "to": 0 }
+      ],
+      "emitted_events": [
+        { "type": "monster_attacked", "monster_id": "m1", "monster_type": "shambler", "target_id": "t1" },
+        { "type": "placeable_damaged", "placeable_id": "t1", "amount": 10 },
+        { "type": "placeable_destroyed", "placeable_id": "t1" }
+      ],
+      "external_calls": []
+    },
+    "properties": []
+  }
+}

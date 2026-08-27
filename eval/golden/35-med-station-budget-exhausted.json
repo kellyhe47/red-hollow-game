@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "G-035",
+  "name": "med-station-budget-exhausted",
+  "why": "A med station carries a finite 240 HP heal budget. On the tick that spends its last 4 HP the heal is clamped to the budget (not the full 5 HP/s), the budget hits 0, and the station is removed.",
+  "covers": ["B-021"],
+  "case_type": "boundary",
+  "traces_to": ["DEC-030"],
+  "defends_against": "An infinite med station, or a final tick that overheals past the budget and leaves the station alive at a negative balance.",
+  "time_sensitive": true,
+  "given": {
+    "inputs": {
+      "placeable": { "id": "med1", "type": "med_station", "pos": [0, 0], "budget_remaining": 4, "budget_max": 240 },
+      "hero": { "id": "hero_a", "class": "gunslinger", "pos": [0, 0], "hp": 100, "max_hp": 200 },
+      "dt": 1.0
+    },
+    "preexisting_state": { "match": { "phase": "combat" } },
+    "configuration": {},
+    "clock": { "as_of": "2026-08-27T00:00:00Z", "sim_elapsed": 12.0 }
+  },
+  "when": { "operation": "tick_med_stations", "input_refs": ["med1"] },
+  "expect": {
+    "exact": {
+      "result": { "healed_total": 4, "expired": ["med1"] },
+      "state_changes": [
+        { "entity": "hero_a", "field": "hp", "from": 100, "to": 104 },
+        { "entity": "med1", "field": "budget_remaining", "from": 4, "to": 0 },
+        { "entity": "med1", "field": "exists", "from": true, "to": false }
+      ],
+      "emitted_events": [
+        { "type": "med_pulse", "placeable_id": "med1" },
+        { "type": "placeable_expired", "placeable_id": "med1", "reason": "budget" }
+      ],
+      "external_calls": []
+    },
+    "properties": []
+  }
+}

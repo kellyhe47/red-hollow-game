@@ -31,6 +31,9 @@ def dist(a, b):
     return math.dist(a, b)
 
 
+DEFAULT_DEFENDER_AGGRO_RADIUS = 5.0
+
+
 def derive_target(fx):
     """Re-derive targeting per B-001/B-002/B-003 from given only."""
     g = fx["given"]["inputs"]
@@ -44,18 +47,21 @@ def derive_target(fx):
         if m["type"] == "burrower" and c["kind"] != "hotspot":
             continue
         cands.append(c)
+    # defenders join the list by proximity only (DEC-030); burrowers ignore them
+    if m["type"] != "burrower":
+        radius = fx["given"].get("configuration", {}).get(
+            "defender_aggro_radius", DEFAULT_DEFENDER_AGGRO_RADIUS
+        )
+        for d in g.get("defenders", []):
+            if d.get("hp", 0) > 0 and dist(m["pos"], d["pos"]) <= radius:
+                cands.append(d)
     # ties: lowest id lexicographic
     best = min(cands, key=lambda c: (round(dist(m["pos"], c["pos"]), 9), c["id"]))
-    # barricade interposition (non-burrower only)
-    if m["type"] != "burrower":
-        for b in fx["given"]["inputs"].get("blockers", []):
-            if b.get("blocks_path_between") == [m["id"], best["id"]]:
-                return b["id"], dist(m["pos"], b["pos"])
     return best["id"], dist(m["pos"], best["pos"])
 
 
-# --- targeting fixtures G-001..G-005 ---
-for fid in ["G-001", "G-002", "G-003", "G-004", "G-005"]:
+# --- targeting fixtures G-001..G-005, G-032 ---
+for fid in ["G-001", "G-002", "G-003", "G-004", "G-005", "G-032"]:
     fx = load(fid)
     tid, d = derive_target(fx)
     r = fx["expect"]["exact"]["result"]
@@ -250,7 +256,7 @@ check("G-027", "triggers decremented", r["triggers_remaining"] == pl["triggers_r
 check("G-027", "breaks iff triggers hit 0", r["broke"] == (pl["triggers_remaining"] - 1 == 0))
 
 fx = load("G-028")
-t = fx["given"]["inputs"]["turret"]
+t = fx["given"]["inputs"]["defender"]
 cands = [m for m in fx["given"]["inputs"]["monsters"] if m["alive"] and dist(t["pos"], m["pos"]) <= t["range"]]
 best = min(cands, key=lambda m: (round(dist(t["pos"], m["pos"]), 9), m["id"]))
 r = fx["expect"]["exact"]["result"]
@@ -301,6 +307,100 @@ check("G-031", "record carries name, members, wave_reached",
       and c["members"] == new_entry["members"] and c["wave_reached"] == wave_reached)
 sc = {(s2["entity"], s2["field"]): s2 for s2 in fx["expect"]["exact"]["state_changes"]}
 check("G-031", "entry count grows by one", sc[("leaderboard", "entry_count")]["to"] == len(st["leaderboard"]) + 1)
+
+# --- DEC-030 lifespans & the Colonist G-033..G-037 -------------------------
+# Catalog constants restated here so the check is an independent derivation,
+# not a read-back of the sim's config.
+COLONIST = {"hp": 150, "damage": 12, "range": 6.0, "leash": 8.0, "move_speed": 2.0, "radius": 0.45}
+TURRET = {"hp": 200, "damage": 20, "range": 8.0, "radius": 0.6}
+MED_STATION = {"heal_per_second": 5, "heal_radius": 5.0, "heal_budget": 240}
+MONSTER_REACH = {"shambler": 1.5, "ravager": 1.5, "spitter": 10.0, "burrower": 1.5, "bull_behemoth": 2.0}
+MONSTER_DAMAGE = {"shambler": 10, "ravager": 8, "spitter": 12, "burrower": 15, "bull_behemoth": 40}
+
+fx = load("G-033")
+m = fx["given"]["inputs"]["monster"]
+t = fx["given"]["inputs"]["defender"]
+dmg = MONSTER_DAMAGE[m["type"]]
+reach = MONSTER_REACH[m["type"]] + TURRET["radius"]
+r = fx["expect"]["exact"]["result"]
+sc = {(c["entity"], c["field"]): c for c in fx["expect"]["exact"]["state_changes"]}
+check("G-033", "turret is a 200 HP body", t["max_hp"] == TURRET["hp"])
+check("G-033", "monster is in reach of the turret", dist(m["pos"], t["pos"]) <= reach)
+check("G-033", "attack lands on the turret", r["attacked"] is True and r["target_id"] == t["id"])
+check("G-033", "hp floors at 0", sc[(t["id"], "hp")]["to"] == max(0, t["hp"] - dmg))
+check("G-033", "removed exactly at 0 HP", sc[(t["id"], "exists")]["to"] is (t["hp"] - dmg > 0))
+evs = {e["type"] for e in fx["expect"]["exact"]["emitted_events"]}
+check("G-033", "damage + destruction both reported", {"placeable_damaged", "placeable_destroyed"} <= evs)
+
+fx = load("G-034")
+d = fx["given"]["inputs"]["defender"]
+cands = [
+    m for m in fx["given"]["inputs"]["monsters"]
+    if m["alive"] and dist(d["pos"], m["pos"]) <= COLONIST["range"]
+]
+best = min(cands, key=lambda m: (round(dist(d["pos"], m["pos"]), 9), m["id"]))
+r = fx["expect"]["exact"]["result"]
+check("G-034", "nearest living in pistol range", best["id"] == r["target_id"])
+check("G-034", "distance", abs(dist(d["pos"], best["pos"]) - r["distance"]) < 1e-9)
+check("G-034", "colonist damage, not turret damage", r["damage_dealt"] == COLONIST["damage"])
+check("G-034", "hp after", best["hp"] - COLONIST["damage"] == r["target_hp_after"])
+
+fx = load("G-035")
+pl = fx["given"]["inputs"]["placeable"]
+hero = fx["given"]["inputs"]["hero"]
+dt = fx["given"]["inputs"]["dt"]
+r = fx["expect"]["exact"]["result"]
+sc = {(c["entity"], c["field"]): c for c in fx["expect"]["exact"]["state_changes"]}
+check("G-035", "budget max is the catalog budget", pl["budget_max"] == MED_STATION["heal_budget"])
+check("G-035", "hero is in heal radius", dist(hero["pos"], pl["pos"]) <= MED_STATION["heal_radius"])
+uncapped = MED_STATION["heal_per_second"] * dt
+missing = hero["max_hp"] - hero["hp"]
+healed = min(uncapped, pl["budget_remaining"], missing)
+check("G-035", "final tick clamped to the budget", healed == r["healed_total"] < uncapped)
+check("G-035", "hero gains exactly the clamped amount", sc[(hero["id"], "hp")]["to"] == hero["hp"] + healed)
+check("G-035", "budget floors at 0", sc[(pl["id"], "budget_remaining")]["to"] == pl["budget_remaining"] - healed == 0)
+check("G-035", "station expires iff the budget is spent", sc[(pl["id"], "exists")]["to"] is False and r["expired"] == [pl["id"]])
+exp = [e for e in fx["expect"]["exact"]["emitted_events"] if e["type"] == "placeable_expired"]
+check("G-035", "expiry names its reason", len(exp) == 1 and exp[0]["reason"] == "budget")
+
+
+def derive_colonist_move(fx):
+    """Re-derive one moveDefenders step per B-022 from given only."""
+    d = fx["given"]["inputs"]["defender"]
+    dt = fx["given"]["inputs"]["dt"]
+    post = d["placement_pos"]
+    pos = d["pos"]
+    # engageable set is scanned from the POST: leash + pistol range
+    reachable = [
+        m for m in fx["given"]["inputs"]["monsters"]
+        if m["alive"] and dist(post, m["pos"]) <= COLONIST["leash"] + COLONIST["range"]
+    ]
+    if reachable:
+        target = min(reachable, key=lambda m: (round(dist(post, m["pos"]), 9), m["id"]))
+        goal, stop_at = target["pos"], COLONIST["range"]
+    else:
+        goal, stop_at = post, 0.0
+    gap = dist(pos, goal)
+    if gap <= stop_at:
+        return pos
+    step = min(COLONIST["move_speed"] * dt, gap - stop_at)
+    nxt = [pos[i] + (goal[i] - pos[i]) / gap * step for i in range(2)]
+    from_post = dist(nxt, post)
+    if from_post > COLONIST["leash"]:  # leash clamp
+        nxt = [post[i] + (nxt[i] - post[i]) / from_post * COLONIST["leash"] for i in range(2)]
+    return nxt
+
+
+for fid in ["G-036", "G-037"]:
+    fx = load(fid)
+    expected_pos = derive_colonist_move(fx)
+    r = fx["expect"]["exact"]["result"]
+    got = next(e for e in r["defenders"] if e["id"] == fx["given"]["inputs"]["defender"]["id"])
+    check(fid, "post-step position", all(abs(a - b) < 1e-9 for a, b in zip(expected_pos, got["pos"])))
+    check(fid, "never further than the leash from its post",
+          dist(got["pos"], fx["given"]["inputs"]["defender"]["placement_pos"]) <= COLONIST["leash"] + 1e-9)
+    check(fid, "moved count matches whether it actually stepped",
+          r["moved"] == (0 if got["pos"] == fx["given"]["inputs"]["defender"]["pos"] else 1))
 
 # --- manifest coverage: every behavior's required roles present ---
 manifest = json.loads((Path(__file__).parent / "golden-manifest.json").read_text())

@@ -1044,7 +1044,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   lampGlassMat.backFaceCulling = false; // the far pane reads through the glass
   const lampCoreMat = new StandardMaterial('mat_lamp_core', scene);
   lampCoreMat.diffuseColor = Color3.Black();
-  lampCoreMat.emissiveColor = new Color3(1, 0.86, 0.62); // hot filament: glow feeds on this
+  lampCoreMat.emissiveColor = new Color3(0.95, 0.78, 0.52); // hot filament: glow feeds on this
   lampCoreMat.specularColor = Color3.Black();
   lampCoreMat.disableLighting = true;
   const haloMat = new StandardMaterial('mat_lantern_halo', scene);
@@ -1055,27 +1055,32 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     haloMat.opacityTexture = haloTex;
   }
   haloMat.diffuseColor = Color3.Black();
-  haloMat.emissiveColor = hex(PALETTE.lanternAmber);
+  // Halved and shrunk from the card era: the halo used to carry the read of
+  // "there is a lamp here" on its own. Now the housing does that, and an
+  // additive disc this bright just bloomed the geometry back into a blob.
+  haloMat.emissiveColor = hex(PALETTE.lanternAmber).scale(0.5);
   haloMat.disableLighting = true;
   haloMat.alphaMode = 1; // additive halo (better than a flat plane — asset track)
 
   // Head parts, relative to the post top (y = 3.4). Heights stack bottom-up.
+  // Sized to roughly the footprint of the card it replaces (~1.5m of head on a
+  // 3.4m post) — a scale-accurate lantern vanished at the locked play camera.
   const POST_TOP = 3.4;
-  const LAMP_CORE_Y = POST_TOP + 0.4; // glass mid-height: light + halo source
+  const LAMP_CORE_Y = POST_TOP + 0.68; // glass mid-height: light + halo source
   const headParts: { mesh: Mesh; y: number }[] = [
     // collar flaring out of the post into the glass housing
     {
-      mesh: MeshBuilder.CreateCylinder('lamp_collar', { diameterTop: 0.5, diameterBottom: 0.18, height: 0.22, tessellation: 6 }, scene),
-      y: POST_TOP + 0.11,
+      mesh: MeshBuilder.CreateCylinder('lamp_collar', { diameterTop: 0.68, diameterBottom: 0.24, height: 0.3, tessellation: 6 }, scene),
+      y: POST_TOP + 0.15,
     },
-    { mesh: MeshBuilder.CreateCylinder('lamp_glass', { diameterTop: 0.44, diameterBottom: 0.5, height: 0.56, tessellation: 6 }, scene), y: LAMP_CORE_Y },
-    { mesh: MeshBuilder.CreateSphere('lamp_core', { diameter: 0.16, segments: 8 }, scene), y: LAMP_CORE_Y },
+    { mesh: MeshBuilder.CreateCylinder('lamp_glass', { diameterTop: 0.6, diameterBottom: 0.68, height: 0.76, tessellation: 6 }, scene), y: LAMP_CORE_Y },
+    { mesh: MeshBuilder.CreateSphere('lamp_core', { diameter: 0.22, segments: 8 }, scene), y: LAMP_CORE_Y },
     // iron belly band: the one dark line crossing the glow that sells the
     // housing as a solid object rather than a light blob
-    { mesh: MeshBuilder.CreateTorus('lamp_band', { diameter: 0.5, thickness: 0.05, tessellation: 12 }, scene), y: LAMP_CORE_Y },
+    { mesh: MeshBuilder.CreateTorus('lamp_band', { diameter: 0.68, thickness: 0.06, tessellation: 12 }, scene), y: LAMP_CORE_Y },
     // flared cap over the glass, then the finial knob on top
-    { mesh: MeshBuilder.CreateCylinder('lamp_cap', { diameterTop: 0.1, diameterBottom: 0.66, height: 0.3, tessellation: 6 }, scene), y: POST_TOP + 0.83 },
-    { mesh: MeshBuilder.CreateSphere('lamp_finial', { diameter: 0.12, segments: 6 }, scene), y: POST_TOP + 1.02 },
+    { mesh: MeshBuilder.CreateCylinder('lamp_cap', { diameterTop: 0.14, diameterBottom: 0.9, height: 0.4, tessellation: 6 }, scene), y: POST_TOP + 1.26 },
+    { mesh: MeshBuilder.CreateSphere('lamp_finial', { diameter: 0.16, segments: 6 }, scene), y: POST_TOP + 1.5 },
   ];
   headParts[0].mesh.material = lampIronMat;
   headParts[1].mesh.material = lampGlassMat;
@@ -1100,7 +1105,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
       part.position.set(x, y, z);
       part.isPickable = false;
     }
-    const halo = MeshBuilder.CreatePlane(`halo_${i}`, { size: 2.6 }, scene);
+    const halo = MeshBuilder.CreatePlane(`halo_${i}`, { size: 1.7 }, scene);
     halo.position.set(x, LAMP_CORE_Y, z);
     halo.billboardMode = 7; // BILLBOARDMODE_ALL
     halo.material = haloMat;

@@ -44,7 +44,8 @@ const CLASS_INFO: Record<string, { name: string; desc: string; img: string }> = 
 };
 
 const SHOP_ITEMS: { type: string; name: string; icon: string }[] = [
-  { type: 'barricade', name: 'Barricade', icon: '/art/icons/wooden-barricade_v1_256.png' },
+  // interim icon: the Colonist's own shop icon is on the art backlog (DEC-030)
+  { type: 'colonist', name: 'Colonist', icon: '/art/icons/civilian_v1_256.png' },
   { type: 'spike_trap', name: 'Spike Trap', icon: '/art/icons/spike-trap_v1_256.png' },
   { type: 'dynamite_trap', name: 'Dynamite', icon: '/art/icons/dynamite-trap_v1_256.png' },
   { type: 'turret', name: 'Turret', icon: '/art/icons/auto-turret_v1_256.png' },

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "G-037",
+  "name": "colonist-returns-to-post",
+  "why": "With nothing in reach of its post, a Colonist that had advanced walks back toward the spot it was placed on rather than idling where the last wave died.",
+  "covers": ["B-022"],
+  "case_type": "happy",
+  "traces_to": ["DEC-030"],
+  "defends_against": "Colonists drifting permanently off their post, so the line the player paid for is somewhere else by wave 3.",
+  "time_sensitive": true,
+  "given": {
+    "inputs": {
+      "defender": { "id": "col_1", "type": "colonist", "pos": [8, 0], "placement_pos": [0, 0], "hp": 150 },
+      "monsters": [
+        { "id": "m1", "type": "shambler", "pos": [30, 0], "hp": 60, "alive": true }
+      ],
+      "dt": 1.0
+    },
+    "preexisting_state": { "match": { "phase": "combat" } },
+    "configuration": {},
+    "clock": { "as_of": "2026-08-27T00:00:00Z", "sim_elapsed": 0.0 }
+  },
+  "when": { "operation": "move_defenders", "input_refs": ["col_1"] },
+  "expect": {
+    "exact": {
+      "result": { "moved": 1, "defenders": [{ "id": "col_1", "pos": [6, 0] }] },
+      "state_changes": [],
+      "emitted_events": [],
+      "external_calls": []
+    },
+    "properties": []
+  }
+}

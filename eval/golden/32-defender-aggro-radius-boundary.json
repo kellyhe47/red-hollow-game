@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "G-032",
+  "name": "defender-aggro-radius-boundary",
+  "why": "The aggro radius is inclusive at exactly 5.0 (G-019 convention): a colonist standing on the boundary is targeted, one just outside it is not, so a monster is never pulled off the civilians by a distant defender.",
+  "covers": ["B-002"],
+  "case_type": "boundary",
+  "traces_to": ["BRIEF-5", "AUD-1", "DEC-030"],
+  "defends_against": "An unbounded defender aggro rule that drags the whole wave across the colony onto turrets, or an exclusive bound that silently ignores a defender in contact range.",
+  "time_sensitive": false,
+  "given": {
+    "inputs": {
+      "monster": { "id": "m1", "type": "shambler", "pos": [0, 0] },
+      "candidates": [
+        { "id": "hs_saloon", "kind": "hotspot", "pos": [8, 0], "civilians": 8 }
+      ],
+      "defenders": [
+        { "id": "col_edge", "type": "colonist", "pos": [5, 0], "hp": 150 },
+        { "id": "col_outside", "type": "colonist", "pos": [0, -5.5], "hp": 150 }
+      ]
+    },
+    "preexisting_state": {},
+    "configuration": { "defender_aggro_radius": 5.0 },
+    "clock": {}
+  },
+  "when": { "operation": "select_target", "input_refs": ["m1"] },
+  "expect": {
+    "exact": {
+      "result": { "monster_id": "m1", "target_id": "col_edge", "distance": 5.0 },
+      "state_changes": [
+        { "entity": "m1", "field": "target_id", "from": null, "to": "col_edge" }
+      ],
+      "emitted_events": [],
+      "external_calls": []
+    },
+    "properties": []
+  }
+}

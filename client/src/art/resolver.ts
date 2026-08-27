@@ -33,7 +33,7 @@ export type VisualDef =
       kind: 'propcard';
       sprite: string;
       height: number;
-      /** Swapped in when hp fraction drops below 0.5 (barricade). */
+      /** Swapped in when hp fraction drops below 0.5 (battle damage). */
       damagedSprite?: string;
       fallback: VisualDef;
     };
@@ -53,7 +53,13 @@ export class PlaceholderResolver implements VisualResolver {
       return { kind: 'billboard', url: null, height: big ? 3.4 : 2.0, tint: '#b04030' };
     }
     if (key.startsWith('placeable/')) {
-      if (key.includes('barricade')) return { kind: 'box', size: [2.2, 1.2, 0.5], color: '#7a5a33' };
+      // Colonist is a person (DEC-026 standing card), but an untextured
+      // billboard renders as a flat lit-from-nowhere slab that fights the
+      // Lantern Deep palette. Until the card art lands it stands as a body in
+      // the world, in the same primitive language as the other placeables.
+      if (key.includes('colonist')) {
+        return { kind: 'cylinder', diameter: 0.9, height: 2.2, color: '#6b4f30', emissive: '#c07a34' };
+      }
       if (key.includes('turret')) return { kind: 'cylinder', diameter: 1.1, height: 1.6, color: '#8a7a5a', emissive: '#ff9a3d' };
       if (key.includes('med_station')) return { kind: 'cylinder', diameter: 1.4, height: 1.0, color: '#4a6a4a', emissive: '#7dd87d' };
       if (key.includes('dynamite')) return { kind: 'box', size: [0.9, 0.5, 0.9], color: '#a03a2a', emissive: '#ff5a2d' };
@@ -98,7 +104,12 @@ export class ArtResolver implements VisualResolver {
         kind: 'propcard', sprite, height, damagedSprite, fallback: ph.resolve(key),
       });
     };
-    prop('placeable/barricade', 'barricade_v1_1024', 1.6, 'barricade-damaged_v1_1024');
+    // NOTE (DEC-030): the Colonist is a DEC-026 2.5D character card, not a prop
+    // standee. It stays on the PlaceholderResolver billboard until the card art
+    // lands (art/BACKLOG.md); then one line here upgrades it:
+    //   this.catalog.set('placeable/colonist', cards('colonist', 'characters/colonist-card_v1.png', 2.9));
+    // The retired barricade paintings (barricade_v1_1024 + damaged) stay
+    // committed and unreferenced.
     prop('placeable/spike_trap', 'spike-trap_v1_1024', 0.9);
     prop('placeable/dynamite_trap', 'dynamite-trap_v1_1024', 0.9);
     prop('placeable/turret', 'turret_v1_1024', 1.9);

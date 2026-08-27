@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "G-034",
+  "name": "colonist-fires-nearest-in-range",
+  "why": "A Colonist's pistol uses the same nearest-living-in-range rule as the turret at its own numbers (12 damage, range 6): a nearer corpse and a monster past the range are both ignored.",
+  "covers": ["B-022"],
+  "case_type": "happy",
+  "traces_to": ["DEC-030"],
+  "defends_against": "Colonist shooting dead monsters, ignoring its shorter range, or silently reusing the turret's damage.",
+  "time_sensitive": false,
+  "given": {
+    "inputs": {
+      "defender": { "id": "col_1", "type": "colonist", "pos": [0, 0], "hp": 150 },
+      "monsters": [
+        { "id": "m1", "type": "shambler", "pos": [1, 0], "hp": 0, "alive": false },
+        { "id": "m2", "type": "ravager", "pos": [2, 0], "hp": 40, "alive": true },
+        { "id": "m3", "type": "shambler", "pos": [7, 0], "hp": 60, "alive": true }
+      ]
+    },
+    "preexisting_state": {},
+    "configuration": {},
+    "clock": {}
+  },
+  "when": { "operation": "defender_tick", "input_refs": ["col_1"] },
+  "expect": {
+    "exact": {
+      "result": { "defender_id": "col_1", "target_id": "m2", "distance": 2.0, "damage_dealt": 12, "target_hp_after": 28 },
+      "state_changes": [
+        { "entity": "m2", "field": "hp", "from": 40, "to": 28 }
+      ],
+      "emitted_events": [
+        { "type": "defender_fired", "defender_id": "col_1", "target_id": "m2", "damage": 12 }
+      ],
+      "external_calls": []
+    },
+    "properties": []
+  }
+}

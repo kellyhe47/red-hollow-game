@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "G-036",
+  "name": "colonist-advances-within-leash",
+  "why": "A Colonist advances on the furthest monster it can engage without breaking its 8.0 leash and stops at pistol range (6.0), ending exactly 8.0 from the post it was placed on.",
+  "covers": ["B-022"],
+  "case_type": "boundary",
+  "traces_to": ["DEC-030"],
+  "defends_against": "Colonists chasing monsters across the colony and abandoning the defensive line, or refusing to advance at all and never firing.",
+  "time_sensitive": true,
+  "given": {
+    "inputs": {
+      "defender": { "id": "col_1", "type": "colonist", "pos": [0, 0], "placement_pos": [0, 0], "hp": 150 },
+      "monsters": [
+        { "id": "m1", "type": "shambler", "pos": [14, 0], "hp": 60, "alive": true }
+      ],
+      "dt": 10.0
+    },
+    "preexisting_state": { "match": { "phase": "combat" } },
+    "configuration": {},
+    "clock": { "as_of": "2026-08-27T00:00:00Z", "sim_elapsed": 0.0 }
+  },
+  "when": { "operation": "move_defenders", "input_refs": ["col_1"] },
+  "expect": {
+    "exact": {
+      "result": { "moved": 1, "defenders": [{ "id": "col_1", "pos": [8, 0] }] },
+      "state_changes": [],
+      "emitted_events": [],
+      "external_calls": []
+    },
+    "properties": []
+  }
+}

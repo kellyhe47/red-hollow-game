@@ -7,7 +7,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  DeclaredBlockersOracle,
   HEROES,
   MONSTERS,
   MatchSim,
@@ -39,6 +38,7 @@ export function loadFixtures(): Json[] {
 }
 
 const CONFIG_KEY_MAP: Record<string, keyof SimConfig> = {
+  defender_aggro_radius: 'defenderAggroRadius',
   planning_duration_seconds: 'planningDurationSeconds',
   respawn_delay_seconds: 'respawnDelaySeconds',
   sell_refund_ratio: 'sellRefundRatio',
@@ -71,16 +71,9 @@ export function buildFixture(fixture: Json): BuiltFixture {
 
   const leaderboardStore = new MemoryLeaderboardStore(pre.leaderboard ?? []);
   const profileStore = new MemoryProfileStore();
-  const blockers: Json[] = inputs.blockers ?? [];
-  const oracle = new DeclaredBlockersOracle(
-    blockers
-      .filter((b) => Array.isArray(b.blocks_path_between))
-      .map((b) => ({ barricadeId: b.id, between: b.blocks_path_between })),
-  );
 
   const sim = new MatchSim({
     config: mapConfig(given.configuration),
-    pathOracle: oracle,
     profileStore,
     leaderboardStore,
   });
@@ -119,11 +112,11 @@ export function buildFixture(fixture: Json): BuiltFixture {
     if (c.kind === 'hero') addHero(sim, c);
     else if (c.kind === 'hotspot') addHotspot(sim, c);
   }
-  for (const b of blockers) addPlaceable(sim, b);
+  for (const d of inputs.defenders ?? []) addPlaceable(sim, d);
   for (const h of inputs.hotspots ?? []) addHotspot(sim, h);
   if (inputs.hero) addHero(sim, inputs.hero);
   if (inputs.placeable) addPlaceable(sim, inputs.placeable);
-  if (inputs.turret) addPlaceable(sim, inputs.turret);
+  if (inputs.defender) addPlaceable(sim, inputs.defender);
   if (inputs.profile) {
     st.profiles.set(inputs.profile.account_id, {
       accountId: inputs.profile.account_id,
@@ -242,8 +235,14 @@ export function buildFixture(fixture: Json): BuiltFixture {
           placeableId: inputs.crossing.placeable_id,
           monsterId: inputs.crossing.monster_id,
         });
-      case 'turret_tick':
-        return sim.turretTick(inputs.turret.id);
+      case 'defender_tick':
+        return sim.defenderTick(inputs.defender.id);
+      case 'try_monster_attack':
+        return sim.tryMonsterAttack(inputs.monster.id);
+      case 'tick_med_stations':
+        return sim.tickMedStations(inputs.dt);
+      case 'move_defenders':
+        return sim.moveDefenders(inputs.dt);
       case 'resolve_hero_attack':
         return sim.resolveHeroAttack({
           attackerId: inputs.attack.attacker_id,
@@ -337,9 +336,12 @@ function addPlaceable(sim: MatchSim, p: Json): void {
     purchaseCost: p.purchase_cost ?? 0,
     placedBy: p.placed_by ?? '',
     hp: p.hp ?? null,
-    maxHp: p.hp ?? null,
+    maxHp: p.max_hp ?? p.hp ?? null,
     triggersRemaining: p.triggers_remaining ?? null,
-    lastFiredAt: null,
+    budgetRemaining: p.budget_remaining ?? null,
+    budgetMax: p.budget_max ?? p.budget_remaining ?? null,
+    placementPos: (p.placement_pos ?? p.pos ?? [0, 0]) as Vec2,
+    lastFiredAt: p.last_fired_at ?? null,
   });
 }
 

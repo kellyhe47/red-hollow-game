@@ -681,7 +681,7 @@ export class MatchViewBinder {
         view = this.buildView(id, key, withHpBar);
         this.views.set(id, view);
       }
-      // battle damage: barricades swap to the damaged painting below half HP
+      // battle damage: prop cards swap to the damaged painting below half HP
       if (
         view.propDamagedSprite &&
         hpFrac !== null &&
@@ -849,8 +849,16 @@ export class MatchViewBinder {
     }
     for (const pl of snapshot.placeables) {
       if (!pl.exists) continue;
-      const hpFrac = pl.hp !== null && pl.maxHp ? pl.hp / pl.maxHp : null;
-      bind(pl.id, `placeable/${pl.type}`, pl.pos, true, hpFrac, pl.type === 'barricade', null);
+      // One depletion bar, two meanings (DEC-030): HP for the bodies monsters
+      // chew (colonist, turret), remaining output budget for the med station.
+      // Both hide while full, so an untouched defense stays uncluttered.
+      const frac =
+        pl.hp !== null && pl.maxHp
+          ? pl.hp / pl.maxHp
+          : pl.budgetRemaining !== null && pl.budgetMax
+            ? pl.budgetRemaining / pl.budgetMax
+            : null;
+      bind(pl.id, `placeable/${pl.type}`, pl.pos, true, frac, frac !== null, null);
     }
 
     // Release views whose entities died, sold, broke or despawned — after

@@ -72,7 +72,7 @@ describe('resolver seam', () => {
     for (const key of [
       'hero/gunslinger', 'hero/rancher', 'hero/sawbones',
       'monster/shambler', 'monster/ravager', 'monster/spitter', 'monster/burrower', 'monster/bull_behemoth',
-      'placeable/barricade', 'placeable/spike_trap', 'placeable/dynamite_trap', 'placeable/turret', 'placeable/med_station',
+      'placeable/colonist', 'placeable/spike_trap', 'placeable/dynamite_trap', 'placeable/turret', 'placeable/med_station',
       'anything/unknown',
     ]) {
       expect(chain.resolve(key)).toBeTruthy();

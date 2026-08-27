@@ -148,7 +148,7 @@ export function rimHaloMaterial(
 /** Prop/placeable standee material: same contract as character cards (lit +
  * normal-mapped, self-lit, fringe-tested blend), on a StandardMaterial since
  * standees are single-view per-entity planes. Textures bind separately via
- * bindPropCardTextures (props hot-swap paintings, e.g. barricade damage). */
+ * bindPropCardTextures (props hot-swap paintings, e.g. battle damage). */
 export function propCardMaterial(name: string, scene: Scene): StandardMaterial {
   const mat = new StandardMaterial(name, scene);
   mat.specularColor = new Color3(0.03, 0.02, 0.02);

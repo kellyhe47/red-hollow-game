@@ -32,21 +32,24 @@
     },
     {
       "id": "B-002",
-      "statement": "A barricade blocking a non-Burrower monster's path to its target becomes the monster's attack target until destroyed",
+      "statement": "A defensive placeable (colonist, turret) inside the defender aggro radius of a non-Burrower monster joins its target list and is chewed down like any other target; defenders outside that radius never pull a monster off the civilians",
       "traces_to": [
         "BRIEF-5",
-        "AUD-1"
+        "AUD-1",
+        "DEC-030"
       ],
       "required_case_types": [
-        "happy"
+        "happy",
+        "boundary"
       ]
     },
     {
       "id": "B-003",
-      "statement": "Burrowers always target the nearest hotspot with civilians and ignore barricades and heroes",
+      "statement": "Burrowers always target the nearest hotspot with civilians and ignore defenders and heroes",
       "traces_to": [
         "DEC-007",
-        "AUD-5"
+        "AUD-5",
+        "DEC-030"
       ],
       "required_case_types": [
         "happy"
@@ -208,7 +211,7 @@
     },
     {
       "id": "B-018",
-      "statement": "Placeable combat effects: a spike trap deals 30 damage per monster crossing and breaks after 10 triggers; a dynamite trap deals 150 AoE damage exactly once then is removed; a turret damages the nearest living monster in range 8",
+      "statement": "Placeable combat effects: a spike trap deals 30 damage per monster crossing and breaks after 10 triggers; a dynamite trap deals 150 AoE damage exactly once then is removed; a defender damages the nearest living monster in range (turret 20 at range 8)",
       "traces_to": [
         "DEC-023"
       ],
@@ -237,6 +240,27 @@
       ],
       "required_case_types": [
         "happy"
+      ]
+    },
+    {
+      "id": "B-021",
+      "statement": "Every defensive placeable has a finite lifespan: colonists and turrets are HP bodies monsters can attack and destroy, and a med station expires once it has restored its 240 HP budget, counted in HP actually healed and clamped so it never overspends",
+      "traces_to": [
+        "DEC-030"
+      ],
+      "required_case_types": [
+        "boundary"
+      ]
+    },
+    {
+      "id": "B-022",
+      "statement": "A Colonist is a mobile defender: its pistol uses the nearest-living-monster-in-range rule at its own numbers (12 damage, range 6), it advances only on monsters it can engage without leaving the leash radius of the post it was placed on, and it walks back to that post when nothing is in reach",
+      "traces_to": [
+        "DEC-030"
+      ],
+      "required_case_types": [
+        "happy",
+        "boundary"
       ]
     }
   ]

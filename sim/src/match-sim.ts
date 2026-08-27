@@ -9,7 +9,7 @@ import { waveSpec } from './config/waves.js';
 import { buildingFootprints, validatePlacementZone } from './placement.js';
 import { MONSTERS } from './config/monsters.js';
 import { HEROES } from './config/heroes.js';
-import { PLACEABLES } from './config/placeables.js';
+import { PLACEABLES, isDefender, isMobileDefender } from './config/placeables.js';
 import { Recorder, type CommandOutcome } from './recorder.js';
 import { StraightLineOracle, type IPathOracle } from './path-oracle.js';
 import type { ILeaderboardStore, IProfileStore } from './stores.js';
@@ -137,6 +137,34 @@ export class MatchSim {
     }
   }
 
+  /** Single removal path for every lifespan exit (DEC-030). The caller emits
+   * the reason event, because the golden fixtures pin that vocabulary:
+   * `placeable_broken` (trap used up), `placeable_destroyed` (HP chewed to 0),
+   * `placeable_expired` (output budget spent). Returns false if already gone. */
+  private removePlaceable(rec: Recorder, pl: PlaceableState): boolean {
+    if (!pl.exists) return false;
+    pl.exists = false;
+    rec.change(pl.id, 'exists', true, false);
+    return true;
+  }
+
+  /** Nearest living monster within `range` of a point; ties to lowest id. */
+  private nearestMonsterInRange(from: Vec2, range: number): MonsterState | null {
+    let best: MonsterState | null = null;
+    let bestDist = Infinity;
+    const living = [...this.state.monsters.values()]
+      .filter((m) => m.alive)
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
+    for (const m of living) {
+      const d = distance(from, m.pos);
+      if (d <= range && d < bestDist) {
+        best = m;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
   private totalCivilians(): number {
     let total = 0;
     for (const h of this.state.hotspots.values()) total += h.civilians;
@@ -162,6 +190,17 @@ export class MatchSim {
         if (hero.alive) candidates.push({ id: hero.id, pos: hero.pos });
       }
     }
+    // Defenders enter the list only inside the aggro radius (DEC-030). A
+    // colonist standing in the way gets chewed; a turret across the colony
+    // never pulls the wave off the civilians.
+    if (!spec.ignoresDefenses) {
+      for (const pl of st.placeables.values()) {
+        if (!pl.exists || pl.hp === null || pl.hp <= 0) continue;
+        if (distance(m.pos, pl.pos) <= this.config.defenderAggroRadius) {
+          candidates.push({ id: pl.id, pos: pl.pos });
+        }
+      }
+    }
 
     let best: Candidate | null = null;
     let bestDist = Infinity;
@@ -173,18 +212,8 @@ export class MatchSim {
       }
     }
 
-    let targetId: string | null = best?.id ?? null;
-    let targetDist = bestDist;
-    if (best && !spec.ignoresBarricades) {
-      const blocker = this.pathOracle.blockingBarricade(m.id, m.pos, best.id, best.pos);
-      if (blocker !== null) {
-        const bar = st.placeables.get(blocker);
-        if (bar && bar.exists) {
-          targetId = bar.id;
-          targetDist = distance(m.pos, bar.pos);
-        }
-      }
-    }
+    const targetId: string | null = best?.id ?? null;
+    const targetDist = bestDist;
 
     if (targetId !== m.targetId) {
       rec.change(m.id, 'target_id', m.targetId, targetId);
@@ -379,6 +408,9 @@ export class MatchSim {
       hp: spec.hp ?? null,
       maxHp: spec.hp ?? null,
       triggersRemaining: spec.triggers ?? null,
+      budgetRemaining: spec.healBudget ?? null,
+      budgetMax: spec.healBudget ?? null,
+      placementPos: req.pos,
       lastFiredAt: null,
     });
     rec.change('placeables', 'count', countFrom, countFrom + 1);
@@ -434,9 +466,7 @@ export class MatchSim {
       rec.change(pl.id, 'triggers_remaining', from, pl.triggersRemaining);
       rec.emit({ type: 'placeable_triggered', placeable_id: pl.id, monster_id: m.id, damage });
       const broke = pl.triggersRemaining <= 0;
-      if (broke) {
-        pl.exists = false;
-        rec.change(pl.id, 'exists', true, false);
+      if (broke && this.removePlaceable(rec, pl)) {
         rec.emit({ type: 'placeable_broken', placeable_id: pl.id });
       }
       return rec.outcome({
@@ -458,10 +488,10 @@ export class MatchSim {
         this.damageMonster(rec, m, damage);
         if (pl.placedBy) m.lastCreditPlayerId = pl.placedBy;
       }
-      pl.exists = false;
-      rec.change(pl.id, 'exists', true, false);
       rec.emit({ type: 'placeable_triggered', placeable_id: pl.id, monster_id: req.monsterId, damage });
-      rec.emit({ type: 'placeable_broken', placeable_id: pl.id });
+      if (this.removePlaceable(rec, pl)) {
+        rec.emit({ type: 'placeable_broken', placeable_id: pl.id });
+      }
       return rec.outcome({
         placeable_id: pl.id,
         monsters_hit: hit.map((m) => m.id),
@@ -472,43 +502,36 @@ export class MatchSim {
     throw new Error(`trigger_placeable: ${pl.type} is not a trap`);
   }
 
-  turretTick(turretId: string): CommandOutcome {
+  /** One shot from a defender (colonist or turret): nearest living monster in
+   * range, ties to lowest id (R-23, G-028). Kills credit the placer (R-40). */
+  defenderTick(defenderId: string): CommandOutcome {
     const rec = new Recorder();
     const st = this.state;
-    const t = st.placeables.get(turretId);
-    if (!t || !t.exists || t.type !== 'turret') {
-      throw new Error(`turret_tick: unknown turret ${turretId}`);
+    const d = st.placeables.get(defenderId);
+    if (!d || !d.exists || !isDefender(d.type)) {
+      throw new Error(`defender_tick: unknown defender ${defenderId}`);
     }
-    const range = PLACEABLES.turret.range!;
-    const damage = PLACEABLES.turret.dps!;
+    const spec = PLACEABLES[d.type];
+    const range = spec.range!;
+    const damage = spec.damage!;
 
-    let best: MonsterState | null = null;
-    let bestDist = Infinity;
-    const living = [...st.monsters.values()]
-      .filter((m) => m.alive)
-      .sort((a, b) => (a.id < b.id ? -1 : 1));
-    for (const m of living) {
-      const d = distance(t.pos, m.pos);
-      if (d <= range && d < bestDist) {
-        best = m;
-        bestDist = d;
-      }
-    }
+    const best = this.nearestMonsterInRange(d.pos, range);
     if (!best) {
       return rec.outcome({
-        turret_id: t.id,
+        defender_id: d.id,
         target_id: null,
         distance: null,
         damage_dealt: 0,
         target_hp_after: null,
       });
     }
+    const bestDist = distance(d.pos, best.pos);
     this.damageMonster(rec, best, damage);
-    best.lastCreditPlayerId = t.placedBy || best.lastCreditPlayerId; // turret kills credit the placer (R-40)
-    t.lastFiredAt = this.state.simElapsed;
-    rec.emit({ type: 'turret_fired', turret_id: t.id, target_id: best.id, damage });
+    best.lastCreditPlayerId = d.placedBy || best.lastCreditPlayerId;
+    d.lastFiredAt = st.simElapsed;
+    rec.emit({ type: 'defender_fired', defender_id: d.id, target_id: best.id, damage });
     return rec.outcome({
-      turret_id: t.id,
+      defender_id: d.id,
       target_id: best.id,
       distance: bestDist,
       damage_dealt: damage,
@@ -924,9 +947,10 @@ export class MatchSim {
     return pos;
   }
 
-  /** Every live circle body on the field: heroes + monsters (owner physics
-   * rule: no creature crosses through another creature). Deterministic
-   * order: heroes first, then monsters, both in Map insertion order. */
+  /** Every live circle body on the field: heroes + monsters + mobile
+   * defenders (owner physics rule: no creature crosses through another
+   * creature). Deterministic order: heroes, monsters, colonists, each in Map
+   * insertion order. */
   private collisionBodies(): { id: string; pos: Vec2; radius: number; mass: number; set: (p: Vec2) => void }[] {
     const st = this.state;
     const bodies: { id: string; pos: Vec2; radius: number; mass: number; set: (p: Vec2) => void }[] = [];
@@ -939,6 +963,17 @@ export class MatchSim {
       if (!m.alive) continue;
       const spec = MONSTERS[m.type];
       bodies.push({ id: m.id, pos: m.pos, radius: spec.radius, mass: spec.mass, set: (p) => (m.pos = p) });
+    }
+    for (const pl of st.placeables.values()) {
+      if (!pl.exists || !isMobileDefender(pl.type)) continue;
+      const spec = PLACEABLES[pl.type];
+      bodies.push({
+        id: pl.id,
+        pos: pl.pos,
+        radius: spec.radius ?? 0.45,
+        mass: spec.mass ?? 1,
+        set: (p) => (pl.pos = p),
+      });
     }
     return bodies;
   }
@@ -1019,6 +1054,8 @@ export class MatchSim {
     const base = MONSTERS[monsterType].attackRange;
     const hs = COLONY_MAP.hotspots.find((h) => h.id === targetId);
     if (hs) return base + Math.max(...hs.halfExtents);
+    const pl = this.state.placeables.get(targetId);
+    if (pl) return base + (PLACEABLES[pl.type].radius ?? 0.6);
     return base;
   }
 
@@ -1218,14 +1255,13 @@ export class MatchSim {
     };
   }
 
-  private damageBarricade(rec: Recorder, pl: PlaceableState, damage: number): void {
+  /** Chew down anything with an HP lifespan: colonists, turrets (DEC-030). */
+  private damagePlaceable(rec: Recorder, pl: PlaceableState, damage: number): void {
     const from = pl.hp ?? 0;
     pl.hp = Math.max(0, from - damage);
     rec.change(pl.id, 'hp', from, pl.hp);
     rec.emit({ type: 'placeable_damaged', placeable_id: pl.id, amount: damage });
-    if (pl.hp === 0 && pl.exists) {
-      pl.exists = false;
-      rec.change(pl.id, 'exists', true, false);
+    if (pl.hp === 0 && this.removePlaceable(rec, pl)) {
       rec.emit({ type: 'placeable_destroyed', placeable_id: pl.id });
     }
   }
@@ -1266,8 +1302,8 @@ export class MatchSim {
         rec,
         this.applyHeroDamage({ attackerId: m.id, damage: m.damage, targetId: hero.id }),
       );
-    } else if (placeable && placeable.exists && placeable.type === 'barricade') {
-      this.damageBarricade(rec, placeable, m.damage);
+    } else if (placeable && placeable.exists && placeable.hp !== null) {
+      this.damagePlaceable(rec, placeable, m.damage);
     } else {
       return rec.outcome({ attacked: false, reason: 'invalid_target' });
     }
@@ -1346,29 +1382,100 @@ export class MatchSim {
     if (hero) hero.facing = facing;
   }
 
-  /** Med stations heal heroes 5 HP/s in radius 5 (R-23). */
+  /** Med stations heal heroes 5 HP/s in radius 5 out of a finite 240 HP budget
+   * (R-23, DEC-030). The budget is spent in HP ACTUALLY RESTORED, so a
+   * full-health hero parked on the station costs it nothing, and the last tick
+   * is clamped so exactly the budget is delivered before the station expires. */
   tickMedStations(dt: number): CommandOutcome {
     const rec = new Recorder();
     const st = this.state;
+    let healedTotal = 0;
+    const expired: string[] = [];
     for (const pl of st.placeables.values()) {
       if (!pl.exists || pl.type !== 'med_station') continue;
       const rate = PLACEABLES.med_station.healPerSecond!;
       const radius = PLACEABLES.med_station.healRadius!;
-      let healed = false;
-      for (const hero of st.heroes.values()) {
+      const budget = pl.budgetRemaining;
+      let spent = 0;
+      // Deterministic order so a shared budget splits the same way every run.
+      const heroes = [...st.heroes.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+      for (const hero of heroes) {
         if (!hero.alive || hero.hp >= hero.maxHp) continue;
-        if (distance(hero.pos, pl.pos) <= radius) {
-          hero.hp = Math.min(hero.maxHp, hero.hp + rate * dt);
-          healed = true;
+        if (distance(hero.pos, pl.pos) > radius) continue;
+        let amount = rate * dt;
+        if (budget !== null) amount = Math.min(amount, budget - spent);
+        if (amount <= 0) break;
+        const before = hero.hp;
+        hero.hp = Math.min(hero.maxHp, hero.hp + amount);
+        if (hero.hp !== before) rec.change(hero.id, 'hp', before, hero.hp);
+        spent += hero.hp - before;
+      }
+      if (spent > 0) {
+        if (budget !== null) {
+          pl.budgetRemaining = Math.max(0, budget - spent);
+          rec.change(pl.id, 'budget_remaining', budget, pl.budgetRemaining);
+        }
+        // sparse pulse event (~1/s per station) for the heal-pulse feel sprite
+        if (pl.lastFiredAt === null || st.simElapsed - pl.lastFiredAt >= 1) {
+          pl.lastFiredAt = st.simElapsed;
+          rec.emit({ type: 'med_pulse', placeable_id: pl.id });
         }
       }
-      // sparse pulse event (~1/s per station) for the heal-pulse feel sprite
-      if (healed && (pl.lastFiredAt === null || st.simElapsed - pl.lastFiredAt >= 1)) {
-        pl.lastFiredAt = st.simElapsed;
-        rec.emit({ type: 'med_pulse', placeable_id: pl.id });
+      if (pl.budgetRemaining !== null && pl.budgetRemaining <= 0) {
+        if (this.removePlaceable(rec, pl)) {
+          expired.push(pl.id);
+          rec.emit({ type: 'placeable_expired', placeable_id: pl.id, reason: 'budget' });
+        }
       }
+      healedTotal += spent;
     }
-    return rec.outcome({});
+    return rec.outcome({ healed_total: healedTotal, expired });
+  }
+
+  /** Colonists advance on what they can shoot and fall back to their post when
+   * the field is clear (DEC-030). Leashed: a colonist never stands further
+   * than `leash` from the spot it was placed on, so a defensive line holds its
+   * shape instead of unravelling across the colony. Turrets never move. */
+  moveDefenders(dt: number): CommandOutcome {
+    const rec = new Recorder();
+    const st = this.state;
+    if (st.phase !== 'combat') return rec.outcome({ moved: 0 });
+    let moved = 0;
+    for (const pl of st.placeables.values()) {
+      if (!pl.exists || !isMobileDefender(pl.type)) continue;
+      const spec = PLACEABLES[pl.type];
+      const leash = spec.leash!;
+      const radius = spec.radius ?? 0.45;
+      // Scan from the POST, not the current position: the engageable set is
+      // everything the colonist could reach without breaking its leash, so it
+      // never chases a monster it would have to abandon a step later.
+      const target = this.nearestMonsterInRange(pl.placementPos, leash + spec.range!);
+      const goal: Vec2 = target ? target.pos : pl.placementPos;
+      const stopAt = target ? spec.range! : 0;
+      const d = distance(pl.pos, goal);
+      if (d <= stopAt + 1e-9) continue;
+
+      const dir = this.pathOracle.direction(pl.pos, goal);
+      const step = Math.min(spec.moveSpeed! * dt, d - stopAt);
+      let next: Vec2 = [pl.pos[0] + dir[0] * step, pl.pos[1] + dir[1] * step];
+
+      const fromPost = distance(next, pl.placementPos);
+      if (fromPost > leash) {
+        const ux = (next[0] - pl.placementPos[0]) / fromPost;
+        const uy = (next[1] - pl.placementPos[1]) / fromPost;
+        next = [pl.placementPos[0] + ux * leash, pl.placementPos[1] + uy * leash];
+      }
+      next = this.slideAgainstBuildings(pl.pos, next, radius);
+      next = this.slideAgainstUnits(pl.id, pl.pos, next, radius);
+      if (next[0] === pl.pos[0] && next[1] === pl.pos[1]) continue;
+      pl.pos = next;
+      moved++;
+    }
+    const defenders = [...st.placeables.values()]
+      .filter((pl) => pl.exists && isMobileDefender(pl.type))
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .map((pl) => ({ id: pl.id, pos: pl.pos }));
+    return rec.outcome({ moved, defenders });
   }
 
   /** Out-of-combat regen: 2 HP/s after 5s untouched (R-35); stacks with med. */
