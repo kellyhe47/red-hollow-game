@@ -455,6 +455,144 @@
       "N": "back",
       "NE": "back",
       "NW": "back_mirror"
+    },
+    "anim_death_fall": {
+      "feet_y": 944,
+      "bbox": [
+        169,
+        74,
+        850,
+        946
+      ],
+      "px_height": 873,
+      "source": "characters/anim/rancher-anim-death-fall_v1_rgba.png"
+    },
+    "anim_death_fall_mirror": {
+      "feet_y": 944,
+      "bbox": [
+        173,
+        74,
+        854,
+        946
+      ],
+      "px_height": 873,
+      "source": "characters/anim/rancher-anim-death-fall_v1_rgba.png",
+      "mirrored_from": "anim_death_fall"
+    },
+    "anim_death_slump": {
+      "feet_y": 913,
+      "bbox": [
+        188,
+        420,
+        697,
+        914
+      ],
+      "px_height": 495,
+      "source": "characters/anim/rancher-anim-death-slump_v2_rgba.png"
+    },
+    "anim_death_slump_mirror": {
+      "feet_y": 913,
+      "bbox": [
+        326,
+        420,
+        835,
+        914
+      ],
+      "px_height": 495,
+      "source": "characters/anim/rancher-anim-death-slump_v2_rgba.png",
+      "mirrored_from": "anim_death_slump"
+    },
+    "anim_fire": {
+      "feet_y": 973,
+      "bbox": [
+        125,
+        55,
+        732,
+        975
+      ],
+      "px_height": 921,
+      "source": "characters/anim/rancher-anim-fire_v1_rgba.png"
+    },
+    "anim_fire_mirror": {
+      "feet_y": 973,
+      "bbox": [
+        291,
+        55,
+        898,
+        975
+      ],
+      "px_height": 921,
+      "source": "characters/anim/rancher-anim-fire_v1_rgba.png",
+      "mirrored_from": "anim_fire"
+    },
+    "anim_ready": {
+      "feet_y": 968,
+      "bbox": [
+        156,
+        54,
+        733,
+        972
+      ],
+      "px_height": 919,
+      "source": "characters/anim/rancher-anim-ready_v2_rgba.png"
+    },
+    "anim_ready_mirror": {
+      "feet_y": 968,
+      "bbox": [
+        290,
+        54,
+        867,
+        972
+      ],
+      "px_height": 919,
+      "source": "characters/anim/rancher-anim-ready_v2_rgba.png",
+      "mirrored_from": "anim_ready"
+    },
+    "anim_walk_a": {
+      "feet_y": 946,
+      "bbox": [
+        100,
+        75,
+        915,
+        949
+      ],
+      "px_height": 875,
+      "source": "characters/anim/rancher-anim-walk-a_v1_rgba.png"
+    },
+    "anim_walk_a_mirror": {
+      "feet_y": 946,
+      "bbox": [
+        108,
+        75,
+        923,
+        949
+      ],
+      "px_height": 875,
+      "source": "characters/anim/rancher-anim-walk-a_v1_rgba.png",
+      "mirrored_from": "anim_walk_a"
+    },
+    "anim_walk_b": {
+      "feet_y": 990,
+      "bbox": [
+        222,
+        101,
+        737,
+        991
+      ],
+      "px_height": 891,
+      "source": "characters/anim/rancher-anim-walk-b_v1_rgba.png"
+    },
+    "anim_walk_b_mirror": {
+      "feet_y": 990,
+      "bbox": [
+        286,
+        101,
+        801,
+        991
+      ],
+      "px_height": 891,
+      "source": "characters/anim/rancher-anim-walk-b_v1_rgba.png",
+      "mirrored_from": "anim_walk_b"
     }
   },
   "ravager": {
