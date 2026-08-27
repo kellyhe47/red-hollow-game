@@ -471,44 +471,65 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     windowStripMats.push(m);
   }
 
-  // Barrel-cluster standee material: cropped to the painting's bbox with its
-  // normal map, so street barrels sit feet-on-ground with lit relief
-  // (props-manifest.json: bbox [128,100,894,942], feet_y 941).
-  const barrelMat = new StandardMaterial('mat_barrel_standee', scene);
-  const barrelCrop = (t: Texture): void => {
-    t.hasAlpha = true;
-    t.uOffset = 128 / 1024;
-    t.uScale = (894 - 128) / 1024;
-    t.vOffset = 1 - 941 / 1024;
-    t.vScale = (941 - 100) / 1024;
-  };
-  const barrelTex = tryTexture(scene, '/art/props/barrel-cluster_v1_1024.png');
-  if (barrelTex) {
-    barrelCrop(barrelTex);
-    barrelMat.diffuseTexture = barrelTex;
-    barrelMat.useAlphaFromDiffuseTexture = true;
+  // Street barrels — REAL 3D geometry (DEC-028: environment assets are never
+  // flat cards). Timber-wrapped cylinders with dark iron hoops; a cluster is
+  // two uprights + sometimes one tipped on its side.
+  const barrelWoodMat = new StandardMaterial('mat_barrel_wood', scene);
+  barrelWoodMat.diffuseColor = hex('#6b4a2c');
+  barrelWoodMat.specularColor = Color3.Black();
+  barrelWoodMat.maxSimultaneousLights = 8;
+  const barrelWoodTex = tryTexture(scene, '/art/textures/saloon-planking_v2_512.png');
+  if (barrelWoodTex) {
+    barrelWoodTex.uScale = 1.6;
+    barrelWoodTex.vScale = 0.7;
+    barrelWoodMat.diffuseTexture = barrelWoodTex;
   }
-  const barrelBump = tryTexture(scene, '/art/props/barrel-cluster_v1_1024_normal.png');
-  if (barrelBump) {
-    barrelCrop(barrelBump);
-    barrelMat.bumpTexture = barrelBump;
-  }
-  barrelMat.specularColor = Color3.Black();
-  barrelMat.maxSimultaneousLights = 8;
-  barrelMat.backFaceCulling = false;
-  const BARREL_ASPECT = (894 - 128) / (941 - 100);
+  const barrelHoopMat = new StandardMaterial('mat_barrel_hoop', scene);
+  barrelHoopMat.diffuseColor = hex('#2b241c');
+  barrelHoopMat.specularColor = Color3.Black();
   let barrelIdx = 0;
-  /** Feet-pivoted, back-tilted barrel standee at a building's street corner. */
+  const addBarrel = (
+    x: number,
+    z: number,
+    h: number,
+    dia: number,
+    tipped: boolean,
+    yaw: number,
+  ): void => {
+    const i = barrelIdx++;
+    const body = MeshBuilder.CreateCylinder(
+      `barrel_${i}`,
+      { diameter: dia, height: h, tessellation: 10 },
+      scene,
+    );
+    if (tipped) {
+      body.rotation.set(0, yaw, Math.PI / 2);
+      body.position.set(x, dia / 2, z);
+    } else {
+      body.rotation.y = yaw;
+      body.position.set(x, h / 2, z);
+    }
+    body.material = barrelWoodMat;
+    body.isPickable = false;
+    body.receiveShadows = true;
+    for (const frac of [0.28, 0.72]) {
+      const hoop = MeshBuilder.CreateTorus(
+        `barrel_hoop_${i}_${frac}`,
+        { diameter: dia * 1.01, thickness: 0.025, tessellation: 12 },
+        scene,
+      );
+      hoop.parent = body; // inherits the tipped rotation
+      hoop.position.y = (frac - 0.5) * h;
+      hoop.material = barrelHoopMat;
+      hoop.isPickable = false;
+    }
+  };
+  /** Small barrel cluster at a building's street corner. */
   const addBarrelStandee = (idx: number, x: number, z: number): void => {
-    const h = 0.85;
-    const plane = MeshBuilder.CreatePlane(`barrels_${idx}`, { width: h * BARREL_ASPECT, height: h }, scene);
-    plane.setPivotPoint(new Vector3(0, -h / 2, 0)); // pivot at the feet
-    plane.position.set(x, h / 2, z);
-    plane.rotation.y = Math.PI; // face the south camera
-    plane.rotation.x = -(Math.PI / 2 - (26 * Math.PI) / 180) * 0.7; // standee back-tilt
-    plane.material = barrelMat;
-    plane.isPickable = false;
-    plane.receiveShadows = true;
+    const yaw = rand() * Math.PI;
+    addBarrel(x, z, 0.62, 0.42, false, yaw);
+    addBarrel(x + 0.42, z + 0.14, 0.5, 0.36, false, yaw + 1.2);
+    if (rand() < 0.5) addBarrel(x - 0.28, z + 0.4, 0.5, 0.34, true, yaw + 0.6);
   };
 
   const townshipMats: TownshipMats = {

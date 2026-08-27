@@ -34,6 +34,7 @@
 - Camera: **tilted 3D top-down/isometric ~60–70° down** so side walls and roof edges read. Not `Quaternion.LookRotation(Vector3.down)` bird's-eye. Reference language: r/DestroyMyGame 1hijaq4 trailer camera, but lanterns not sun.
 - Heroes and monsters stay **2D painted western sheets** as standing cards/billboards in 3D space (2.5D). **v1 explicitly defers 3D sculpted/rigged characters** (hard lift).
 - Comfy environment tiles = albedo/normal/AO for **3D mesh UVs**, not a flat 2D tilemap.
+- **DEC-028 (owner 2026-08-26): every environment asset renders as real 3D geometry** — props/dressing/fixtures are meshes, never free-standing cutout cards. Painted art serves as surface detail on those meshes (textures, facades, ground decals). Exceptions: character relief cards (DEC-026) and owner-signed-off cases (street-lantern lamp heads).
 - Hotspot **names** Saloon, Chapel, Homestead remain sim/fixture IDs (R-10); their 3D meshes are Lykos colony blocks with western wear.
 
 ## Prompt contract
