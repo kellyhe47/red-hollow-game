@@ -29,6 +29,22 @@ import { PropCardLibrary } from './prop-cards.js';
 /** Hero classes get the lantern-amber x-ray tint; monsters ember-red. */
 const HERO_CHARACTERS = new Set(['gunslinger', 'rancher', 'sawbones']);
 
+/** Animation keyframe views (manifest `anim_*` entries, built per character
+ * by art/tools/build_anim_frames.py). Any subset may exist; the state machine
+ * only uses what loaded and falls back to facing views + procedural motion. */
+const ANIM_VIEWS = [
+  'anim_walk_a', 'anim_walk_b', 'anim_ready', 'anim_fire',
+  'anim_death_fall', 'anim_death_slump',
+];
+/** Sectors whose facing views are the mirrored paintings — anim frames follow. */
+const MIRROR_SECTORS = new Set(['SW', 'W', 'NW']);
+const DEATH_FALL_S = 0.28;   // fall frame, then slump
+const DEATH_FADE_START_S = 1.0;
+const DEATH_FADE_S = 0.6;    // slump dissolves over this window
+const FIRE_HOLD_S = 0.12;    // fire frame per shot (punch() marks the shot)
+const READY_HOLD_S = 0.55;   // gun stays drawn this long after the last shot
+const STRIDE_HZ = 2.6;       // walk A/B alternation, matches the motion bob
+
 interface BoundView {
   root: TransformNode;
   /** Card hanger under root: motion bob/sway animates here so the blob
@@ -49,6 +65,10 @@ interface BoundView {
   cardSilhouettes: Map<string, Mesh> | null;
   cardHeightPx: Map<string, number> | null;
   lastPos: [number, number] | null;
+  /** Active anim_* view overriding the facing view, or null. */
+  animName: string | null;
+  /** When the death sequence started (sim seconds), null while alive. */
+  deathStart: number | null;
   legacyCard: boolean;
   // attack-punch animation (visual only): sim-plane offset that peaks mid-way
   punchAngle: number;
@@ -126,7 +146,7 @@ export class MatchViewBinder {
     const tilt = new TransformNode(`tilt_${id}`, this.scene);
     tilt.parent = root;
     // full perpendicular overcorrects once the card has real depth (bench)
-    tilt.rotation.x = -this.cameraPitch * 0.7;
+    tilt.rotation.x = this.cameraPitch * 0.7;
 
     const facingMap = this.library.facingMap(character)!;
     const viewNames = [...new Set(Object.values(facingMap))];
@@ -162,6 +182,44 @@ export class MatchViewBinder {
       }
     }
 
+    // Animation keyframes (anim_* manifest views, per-character optional):
+    // same clone treatment as facing views. Standing frames normalize to the
+    // primary facing view's figure height (generation scale drift); grounded
+    // death frames keep their intentionally smaller silhouette.
+    const refSpec = this.library.spec(character, facingMap['SE'] ?? 'front');
+    for (const base of ANIM_VIEWS) {
+      for (const viewName of [base, `${base}_mirror`]) {
+        const spec = this.library.spec(character, viewName);
+        const masterMesh = spec ? this.reliefs.master(character, viewName, height, alphaCutOff) : null;
+        if (!masterMesh || !spec) continue;
+        const grounded = base.startsWith('anim_death');
+        const k = !grounded && refSpec
+          ? Math.min(1.2, Math.max(0.8, refSpec.px_height / spec.px_height))
+          : 1;
+        const clone = masterMesh.clone(`card_${id}_${viewName}`);
+        clone.parent = tilt;
+        clone.scaling.setAll(k);
+        clone.position.y = -k * (1 - spec.feet_y / 1023) * height;
+        clone.setEnabled(false);
+        clone.isPickable = false;
+        this.glow?.addExcludedMesh(clone);
+        this.shadows?.addShadowCaster(clone, false);
+        cardViews.set(viewName, clone);
+        cardHeightPx.set(viewName, spec.px_height);
+        const silMaster = this.reliefs.silhouetteMaster(character, viewName, height, alphaCutOff, silTint);
+        if (silMaster) {
+          const sil = silMaster.clone(`cardsilclone_${id}_${viewName}`);
+          sil.parent = tilt;
+          sil.scaling.setAll(k);
+          sil.position.y = clone.position.y;
+          sil.setEnabled(false);
+          sil.isPickable = false;
+          this.glow?.addExcludedMesh(sil);
+          cardSilhouettes.set(viewName, sil);
+        }
+      }
+    }
+
     this.addBlobShadow(root, id, height * 0.2);
     const { bar, fill } = this.addHpBar(root, id, height * Math.cos(this.cameraPitch * 0.7) + 0.45);
 
@@ -182,6 +240,8 @@ export class MatchViewBinder {
       cardSilhouettes,
       cardHeightPx,
       lastPos: null,
+      animName: null,
+      deathStart: null,
       legacyCard: false,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       propSprite: null,
@@ -209,6 +269,48 @@ export class MatchViewBinder {
     view.main = target;
     view.cardViewName = viewName;
     view.cardSector = sector;
+  }
+
+  /** Swap in an animation keyframe (or `null` to hand back to facing views).
+   * Mirrored variants keep left/right reads consistent with the facing map. */
+  private applyAnimFrame(view: BoundView, base: string | null, mirror: boolean): void {
+    if (!view.cardViews) return;
+    const name = base === null
+      ? null
+      : mirror && view.cardViews.has(`${base}_mirror`) ? `${base}_mirror` : base;
+    if (name === view.animName) return;
+    view.animName = name;
+    if (name === null) {
+      view.cardViewName = null; // force the facing view to re-apply
+      return;
+    }
+    const target = view.cardViews.get(name);
+    if (!target) return;
+    for (const [n, mesh] of view.cardViews) mesh.setEnabled(n === name);
+    if (view.cardSilhouettes) {
+      for (const [n, mesh] of view.cardSilhouettes) mesh.setEnabled(n === name);
+    }
+    view.main = target;
+  }
+
+  /** Advance the death timeline. Returns true while the sequence still plays
+   * (fall -> slump -> fade); false once done or when no death frames exist. */
+  private updateDeath(view: BoundView, now: number): boolean {
+    if (!view.cardViews?.has('anim_death_fall')) return false;
+    if (view.deathStart === null) view.deathStart = now;
+    const t = now - view.deathStart;
+    if (t >= DEATH_FADE_START_S + DEATH_FADE_S) return false;
+    const fade = Math.max(0, (t - DEATH_FADE_START_S) / DEATH_FADE_S);
+    this.setCardOpacity(view, 1 - fade);
+    return true;
+  }
+
+  private setCardOpacity(view: BoundView, v: number): void {
+    if (!view.cardViews) return;
+    for (const mesh of view.cardViews.values()) mesh.visibility = v;
+    if (view.cardSilhouettes) {
+      for (const mesh of view.cardSilhouettes.values()) mesh.visibility = v;
+    }
   }
 
   /** Placeable standee: feet-pivoted, back-tilted, lit + normal-mapped. */
@@ -251,7 +353,7 @@ export class MatchViewBinder {
       main, hpBar: bar, hpFill: fill, flashUntil: 0, baseTint: Color3.White(),
       cardCharacter: null, cardHeight: 0, cardSector: null, cardViewName: null,
       cardViews: null, cardSilhouettes: null, cardHeightPx: null,
-      lastPos: null, legacyCard: false,
+      lastPos: null, animName: null, deathStart: null, legacyCard: false,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       propSprite: def.sprite,
       propDamagedSprite: def.damagedSprite ?? null,
@@ -361,7 +463,7 @@ export class MatchViewBinder {
       cardCharacter: def.kind === 'cardset' ? def.character : null,
       cardHeight: def.kind === 'cardset' ? def.height : 0,
       cardSector: null, cardViewName: null, cardViews: null, cardSilhouettes: null, cardHeightPx: null,
-      lastPos: null, legacyCard,
+      lastPos: null, animName: null, deathStart: null, legacyCard,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       propSprite: legacyPropSprite,
       propDamagedSprite: null,
@@ -497,16 +599,43 @@ export class MatchViewBinder {
           view.punchDur = 0;
         }
       }
-      view.root.setEnabled(alive);
+      // A dead entity with death keyframes stays visible through its fall +
+      // fade instead of blinking out.
+      const dying = !alive && this.updateDeath(view, now);
+      view.root.setEnabled(alive || dying);
 
       if (view.cardCharacter && !view.legacyCard) {
         // Heroes face the cursor (R-30) — aim beats movement; monsters keep
         // movement-first with target fallback.
         const moveAngle = this.facingAngle(view, pos, facingFallback);
         const angle = aimPriority ? facingFallback ?? moveAngle : moveAngle;
-        if (angle !== null) {
-          const sector = updateSector(view.cardSector, angle);
-          if (sector !== view.cardSector) this.applyCardView(view, sector);
+        if (angle !== null) view.cardSector = updateSector(view.cardSector, angle);
+
+        // Animation state machine: keyframe override beats the facing view.
+        // States (priority order): death -> fire -> ready -> walk -> facing.
+        let frame: string | null = null;
+        if (!alive) {
+          if (dying) {
+            frame = now - view.deathStart! < DEATH_FALL_S ? 'anim_death_fall' : 'anim_death_slump';
+          }
+        } else {
+          if (view.deathStart !== null) {
+            view.deathStart = null;
+            this.setCardOpacity(view, 1);
+          }
+          const sinceShot = view.punchStart > 0 ? now - view.punchStart : Infinity;
+          if (sinceShot < FIRE_HOLD_S) frame = 'anim_fire';
+          else if (sinceShot < READY_HOLD_S) frame = 'anim_ready';
+          else if (view.bobWeight > 0.35) {
+            frame = Math.floor(now * STRIDE_HZ * 2) % 2 ? 'anim_walk_b' : 'anim_walk_a';
+          }
+        }
+        if (frame !== null && view.cardViews?.has(frame)) {
+          const mirror = view.cardSector !== null && MIRROR_SECTORS.has(view.cardSector);
+          this.applyAnimFrame(view, frame, mirror);
+        } else {
+          this.applyAnimFrame(view, null, false);
+          if (view.cardSector !== null) this.applyCardView(view, view.cardSector);
         }
       }
 
@@ -562,8 +691,9 @@ export class MatchViewBinder {
       }
     }
     for (const m of snapshot.monsters) {
-      if (!m.alive) continue;
-      bind(m.id, `monster/${m.type}`, m.pos, true, m.hp / m.maxHp, true, monsterFacing(m, hotspotsById, heroesById, monstersById));
+      // dead monsters still bind while a view exists so death keyframes play
+      if (!m.alive && !this.views.has(m.id)) continue;
+      bind(m.id, `monster/${m.type}`, m.pos, m.alive, m.hp / m.maxHp, true, monsterFacing(m, hotspotsById, heroesById, monstersById));
     }
     for (const pl of snapshot.placeables) {
       if (!pl.exists) continue;
@@ -571,9 +701,16 @@ export class MatchViewBinder {
       bind(pl.id, `placeable/${pl.type}`, pl.pos, true, hpFrac, pl.type === 'barricade', null);
     }
 
-    // Release views whose entities died, sold, broke or despawned.
+    // Release views whose entities died, sold, broke or despawned — after
+    // playing out the death keyframes when the character has them.
     for (const [id, view] of [...this.views]) {
       if (!seen.has(id)) {
+        if (view.root.isEnabled() && this.updateDeath(view, now)) {
+          const frame = now - view.deathStart! < DEATH_FALL_S ? 'anim_death_fall' : 'anim_death_slump';
+          const mirror = view.cardSector !== null && MIRROR_SECTORS.has(view.cardSector);
+          this.applyAnimFrame(view, frame, mirror);
+          continue;
+        }
         this.releaseView(view);
         this.views.delete(id);
       }

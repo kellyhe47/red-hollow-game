@@ -237,6 +237,144 @@
       "N": "back",
       "NE": "back",
       "NW": "back_mirror"
+    },
+    "anim_death_fall": {
+      "feet_y": 927,
+      "bbox": [
+        107,
+        57,
+        768,
+        930
+      ],
+      "px_height": 874,
+      "source": "characters/anim/gunslinger-anim-death-fall_v1_rgba.png"
+    },
+    "anim_death_fall_mirror": {
+      "feet_y": 927,
+      "bbox": [
+        255,
+        57,
+        916,
+        930
+      ],
+      "px_height": 874,
+      "source": "characters/anim/gunslinger-anim-death-fall_v1_rgba.png",
+      "mirrored_from": "anim_death_fall"
+    },
+    "anim_death_slump": {
+      "feet_y": 898,
+      "bbox": [
+        237,
+        357,
+        721,
+        900
+      ],
+      "px_height": 544,
+      "source": "characters/anim/gunslinger-anim-death-slump_v1_rgba.png"
+    },
+    "anim_death_slump_mirror": {
+      "feet_y": 898,
+      "bbox": [
+        302,
+        357,
+        786,
+        900
+      ],
+      "px_height": 544,
+      "source": "characters/anim/gunslinger-anim-death-slump_v1_rgba.png",
+      "mirrored_from": "anim_death_slump"
+    },
+    "anim_fire": {
+      "feet_y": 990,
+      "bbox": [
+        0,
+        74,
+        866,
+        993
+      ],
+      "px_height": 920,
+      "source": "characters/anim/gunslinger-anim-fire_v4_rgba.png"
+    },
+    "anim_fire_mirror": {
+      "feet_y": 990,
+      "bbox": [
+        157,
+        74,
+        1023,
+        993
+      ],
+      "px_height": 920,
+      "source": "characters/anim/gunslinger-anim-fire_v4_rgba.png",
+      "mirrored_from": "anim_fire"
+    },
+    "anim_ready": {
+      "feet_y": 990,
+      "bbox": [
+        21,
+        76,
+        865,
+        992
+      ],
+      "px_height": 917,
+      "source": "characters/anim/gunslinger-anim-ready_v3_rgba.png"
+    },
+    "anim_ready_mirror": {
+      "feet_y": 990,
+      "bbox": [
+        158,
+        76,
+        1002,
+        992
+      ],
+      "px_height": 917,
+      "source": "characters/anim/gunslinger-anim-ready_v3_rgba.png",
+      "mirrored_from": "anim_ready"
+    },
+    "anim_walk_a": {
+      "feet_y": 967,
+      "bbox": [
+        67,
+        37,
+        965,
+        971
+      ],
+      "px_height": 935,
+      "source": "characters/anim/gunslinger-anim-walk-a_v1_rgba.png"
+    },
+    "anim_walk_a_mirror": {
+      "feet_y": 967,
+      "bbox": [
+        58,
+        37,
+        956,
+        971
+      ],
+      "px_height": 935,
+      "source": "characters/anim/gunslinger-anim-walk-a_v1_rgba.png",
+      "mirrored_from": "anim_walk_a"
+    },
+    "anim_walk_b": {
+      "feet_y": 967,
+      "bbox": [
+        228,
+        39,
+        796,
+        969
+      ],
+      "px_height": 931,
+      "source": "characters/anim/gunslinger-anim-walk-b_v5_rgba.png"
+    },
+    "anim_walk_b_mirror": {
+      "feet_y": 967,
+      "bbox": [
+        227,
+        39,
+        795,
+        969
+      ],
+      "px_height": 931,
+      "source": "characters/anim/gunslinger-anim-walk-b_v5_rgba.png",
+      "mirrored_from": "anim_walk_b"
     }
   },
   "rancher": {
