@@ -159,3 +159,74 @@ widgets/queueing/saving in the same graph WILL clobber each other. Protocol:
 - Tier-2: run the openpose rig on your **canon first as a control**. This art style false-positives (sawbones: a second "face" on the belt buckle, floating hand keypoints — present on the approved canon too). Judge candidates on: one connected body skeleton, both hip→knee→ankle chains, no floating LIMB bones — measured against the control's noise floor, and say so in the asset-log row.
 
 **Misc:** `client/public/` is now gitignored — still `cp` the conditioned cards there (runtime needs them on disk), but only repo-side files + the already-tracked manifest go in the commit. Draft cost profile that worked: 3–5 hunt batches (4×15 steps) + 1–2 keeper refines (1×28) per state.
+
+## Field notes from the shambler anim run (2026-08-27, session 4) — additions
+
+**Clipboard uploads race between agents.** The `osascript` clipboard-paste channel is a
+*machine-global* resource: a concurrent character agent doing the same trick overwrites your
+clipboard between your copy and your Cmd+V. My first IPA reference silently became the
+bull-behemoth agent's canon (a horned demon), and four hunt batches were burned generating
+horned demons before I checked. **Always verify the upload before using it** — download the
+input back (`/api/view?...&type=input`) and pixel-diff against the local file; a correct paste
+is `meandiff 0.0` (byte-identical after PNG round-trip). Copy → paste within one turn to keep
+the window small.
+
+**Better channel for anything already inside Comfy: in-page output→input re-import.** No
+clipboard, no race, no round-trip through the OS:
+```js
+const b = await (await fetch('/api/view?filename=..&subfolder=..&type=output')).blob();
+const fd = new FormData(); fd.append('image', new File([b],'x.png',{type:'image/png'})); fd.append('overwrite','true');
+const {name} = await (await app.api.fetchApi('/upload/image',{method:'POST',body:fd})).json();
+```
+Use it for every chained img2img refine and for all Tier-2 uploads. Only genuinely local files
+(canon, hand-built collages) still need the clipboard.
+
+**Job attribution correction:** `workflow_id` in `GET /jobs` is NOT per-workflow-file. A copy
+made by duplicating the userdata JSON reports the SAME `workflow_id` as its source, so
+concurrent agents share it. **Filter on your `filename_prefix` inside
+`preview_output.display_name`**, or capture `prompt_id` from `app.api.queuePrompt(0, await
+app.graphToPrompt())` and read `GET /jobs/{prompt_id}` — that is the only reliable per-run key.
+
+**Long JS calls time out at 45s (CDP).** Never `await setTimeout(...)` for more than ~30s
+inside `javascript_tool`; poll in short calls. A timed-out call often still *runs* to
+completion in the page — I got duplicate `foo (1).png` downloads that way. Also: the Comfy
+Cloud renderer can freeze outright; navigating the tab back to cloud.comfy.org recovers it,
+but you lose the unsaved graph, so keep saving.
+
+**Tier-2 can be structurally blind on non-human silhouettes.** OpenposePreprocessor returns a
+completely EMPTY skeleton for the shambler — on every pose frame *and on the approved canon
+used as the control*. The rig was fine (a sawbones frame re-imported into the same graph gave
+a full clean skeleton, 20.5k non-black px). So for skull-faced / rag-draped / non-human
+subjects the T2 noise floor is total non-detection and the check yields **no signal** rather
+than a pass. Run the control first, and when it comes back empty say so in the asset-log row
+instead of claiming a skeleton pass; fall back to T1 + side-by-side review. Expect the same
+for the quadrupeds.
+
+**Poses this character would not take from prompts.** Raised-arm states (ready, fire) never
+appeared from txt2img at any IPA `start_at` from 0.25 to 0.40 — the canon's low-hanging arms
+are too strong an attractor, and the *pose* reverts even where identity holds. Chained
+img2img from a good crouch at d0.52/0.58 did not raise the arms either; it re-posed the
+figure into a **quadruped** (a new failure mode above the 0.5 cliff — worse than the
+documented "back to standing"). What worked, per the doc's collage rung: cut the arm as a
+hand-drawn polygon out of the frame's own matte, rotate it about the shoulder pivot (+100°),
+keep-largest-component, 1px alpha feather, then img2img **d0.38** @28 — d0.45 also worked but
+introduced small artifacts, so prefer the lower end for collages built from clean pixels.
+Same trick rotating the *head* 48° about the neck turned a "collapsed but alert" slump into a
+convincingly dead one.
+
+**Walk-cycle baseline parity is measured by the BUILD tool, not by bbox.**
+`qa_pose_frame.py` compares bbox extents, but `build_anim_frames.py` anchors on
+`feet_baseline` = the lowest row that is ≥2% of the width solid. A frame whose feet taper to
+thin claws measures ~32px higher there even when both frames have identical bboxes — which is
+a visible vertical pop in the 2-frame cycle. **After normalizing, re-run
+`build_anim_frames.py` and compare its printed `feet_y`/`px_height` for walk_a vs walk_b**;
+match those two numbers (trim below the tool's own feet line, then scale+translate) rather
+than trusting the bbox alone.
+
+**No git remote in this repo** — the "pull/rebase before committing" step is a no-op here.
+The real hazard is the *shared working tree*: `build_anim_frames.py` rewrites every
+character's cards, and `manifest.json` / `asset-log.csv` / `BACKLOG.md` all carry other
+agents' uncommitted edits. To commit only your own character without clobbering them: write
+the `HEAD + your rows` version of each shared file, `git add` it, then write the full
+working version back before committing. The index keeps the snapshot; the tree keeps
+everyone's work.

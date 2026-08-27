@@ -40,6 +40,18 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       "Characters IPAdapter — rancher" per concurrent-agent protocol. Lasso stays a Q-ability
       VFX overlay (owner directive), not a keyframe.
 
+- [x] **Shambler animation keyframes** (2026-08-27, characters-anim agent): 6 pose frames →
+      `art/characters/anim/shambler-anim-*` (walk-a/b = lurching shuffle strides, ready = coiled
+      claw wind-up, fire = swipe across the body, death-fall, death-slump; raw + isnet `_rgba`),
+      Tier-1 QA pass on all six; **Tier-2 is no-signal for this character** — OpenposePreprocessor
+      returns an EMPTY skeleton on the approved shambler canon itself (rig verified live on a
+      sawbones frame in the same graph), so the skeleton check cannot discriminate here and the
+      set was cleared on T1 + side-by-side review instead. Logged in asset-log.csv; conditioned
+      into `art/characters/cards/shambler/anim_*` + manifest + client/public copy. Own workflow
+      copy "Characters IPAdapter — shambler" per concurrent-agent protocol. Claws are the weapon,
+      so no weapon-graft rung was needed; ready→fire is one arm-rotation collage, keeping the two
+      frames pose-continuous.
+
 ## Queued (Comfy generation — costs credits, run through the existing pipeline contracts)
 - [ ] **Huddled-civilian door cards** (agent needs #2, painted part): 2-3 small civilian-group
       cards per shelter doorway. Suits the characters-pipeline framing; hand to the placeables

@@ -971,6 +971,144 @@
       "N": "back",
       "NE": "back",
       "NW": "back_mirror"
+    },
+    "anim_death_fall": {
+      "feet_y": 995,
+      "bbox": [
+        158,
+        302,
+        867,
+        1000
+      ],
+      "px_height": 699,
+      "source": "characters/anim/shambler-anim-death-fall_v1_rgba.png"
+    },
+    "anim_death_fall_mirror": {
+      "feet_y": 995,
+      "bbox": [
+        156,
+        302,
+        865,
+        1000
+      ],
+      "px_height": 699,
+      "source": "characters/anim/shambler-anim-death-fall_v1_rgba.png",
+      "mirrored_from": "anim_death_fall"
+    },
+    "anim_death_slump": {
+      "feet_y": 998,
+      "bbox": [
+        14,
+        130,
+        1009,
+        1003
+      ],
+      "px_height": 874,
+      "source": "characters/anim/shambler-anim-death-slump_v3_rgba.png"
+    },
+    "anim_death_slump_mirror": {
+      "feet_y": 998,
+      "bbox": [
+        14,
+        130,
+        1009,
+        1003
+      ],
+      "px_height": 874,
+      "source": "characters/anim/shambler-anim-death-slump_v3_rgba.png",
+      "mirrored_from": "anim_death_slump"
+    },
+    "anim_fire": {
+      "feet_y": 1002,
+      "bbox": [
+        115,
+        60,
+        911,
+        1007
+      ],
+      "px_height": 948,
+      "source": "characters/anim/shambler-anim-fire_v1_rgba.png"
+    },
+    "anim_fire_mirror": {
+      "feet_y": 1002,
+      "bbox": [
+        112,
+        60,
+        908,
+        1007
+      ],
+      "px_height": 948,
+      "source": "characters/anim/shambler-anim-fire_v1_rgba.png",
+      "mirrored_from": "anim_fire"
+    },
+    "anim_ready": {
+      "feet_y": 992,
+      "bbox": [
+        84,
+        59,
+        941,
+        997
+      ],
+      "px_height": 939,
+      "source": "characters/anim/shambler-anim-ready_v1_rgba.png"
+    },
+    "anim_ready_mirror": {
+      "feet_y": 992,
+      "bbox": [
+        82,
+        59,
+        939,
+        997
+      ],
+      "px_height": 939,
+      "source": "characters/anim/shambler-anim-ready_v1_rgba.png",
+      "mirrored_from": "anim_ready"
+    },
+    "anim_walk_a": {
+      "feet_y": 995,
+      "bbox": [
+        135,
+        61,
+        889,
+        999
+      ],
+      "px_height": 939,
+      "source": "characters/anim/shambler-anim-walk-a_v1_rgba.png"
+    },
+    "anim_walk_a_mirror": {
+      "feet_y": 995,
+      "bbox": [
+        134,
+        61,
+        888,
+        999
+      ],
+      "px_height": 939,
+      "source": "characters/anim/shambler-anim-walk-a_v1_rgba.png",
+      "mirrored_from": "anim_walk_a"
+    },
+    "anim_walk_b": {
+      "feet_y": 995,
+      "bbox": [
+        200,
+        57,
+        823,
+        996
+      ],
+      "px_height": 940,
+      "source": "characters/anim/shambler-anim-walk-b_v1_rgba.png"
+    },
+    "anim_walk_b_mirror": {
+      "feet_y": 995,
+      "bbox": [
+        200,
+        57,
+        823,
+        996
+      ],
+      "px_height": 940,
+      "source": "characters/anim/shambler-anim-walk-b_v1_rgba.png",
+      "mirrored_from": "anim_walk_b"
     }
   },
   "spitter": {
