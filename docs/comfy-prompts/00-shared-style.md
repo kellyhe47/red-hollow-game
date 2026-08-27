@@ -70,3 +70,34 @@ Most of Lantern Deep is a **scene-lighting** achievement, deliberately kept out 
 7. **Save hygiene (owner directive, 2026-08-25):** Comfy Cloud does not autosave, and console widget edits, queueing, and run progress all dirty the tab. **Never end a turn, report back, or go idle with a `*` (unsaved-changes dot) in your workflow tab title** — Cmd+S and verify the dot cleared (if it persists, click empty canvas to focus, Cmd+S again). Before that final save, restore the graph's contract nodes (framing/negative/prefixes) to match your committed `art/workflows/<pipeline>.json`, so the next run doesn't silently pick up a stale per-item experiment. The owner should never have to ping an agent to save its Comfy work. (Also in repo `CLAUDE.md` §1.)
 
 Game: **The Red Hollow** — 1–4 player co-op wave defense, tilted isometric 3D on the web (Babylon.js, DEC-026/DEC-027). Full spec in `docs/PRD.md`; wireframes in `docs/ui-wireframes.html`.
+
+## Keeper QA gate — MANDATORY, all pipelines (owner directive 2026-08-26)
+
+Nothing is a keeper, gets committed, or is shown for review until it passes
+BOTH tiers. This exists because un-natural outputs (detached limbs, restyled
+frames, scale drift) were reaching review and burning owner round-trips.
+
+**Tier 1 — objective pixel checks (local, free):**
+`python3 art/tools/qa_pose_frame.py <candidate_rgba.png> [--canon <canon_rgba>]`
+Checks: single connected figure (at the engine's alpha-test threshold),
+feet-baseline and scale vs canon, torso holes, hue/value style-distance vs
+canon (catches the "same pipeline, different look" drift — anything over the
+warn threshold gets eyeballed, over fail is an automatic reroll). Grounded
+poses (death/collapse) auto-relax feet/scale. Exit 1 = not a keeper.
+
+**Tier 2 — skeleton sanity (in-graph, ~free, characters/creatures only):**
+Feed the candidate through the parked OpenposePreprocessor (upload output →
+input space, point the pose-source LoadImage at it, MUTE the sampler's
+SaveImage so only the preview branch runs, queue). A keeper's skeleton must
+be: one connected skeleton, both hip→knee→ankle chains present, no floating
+limb segments. This catches geometrically-wrong-but-pixel-connected anatomy
+(misaligned composites) that Tier 1 cannot. Unmute after.
+
+**Deterministic normalization is allowed and expected** (uniform scale to the
+canon figure height + feet/centroid translate — file-op, never a regen) when
+Tier 1 flags scale drift on an otherwise-good frame.
+
+**Derivation rules:** whole-view mirrors are fine (card `_mirror` precedent).
+Partial-figure mirrors/composites of ¾-view characters are BANNED as final
+frames — perspective makes limb attachments asymmetric, producing anatomy a
+human instantly reads as wrong; composites are inits for img2img only.

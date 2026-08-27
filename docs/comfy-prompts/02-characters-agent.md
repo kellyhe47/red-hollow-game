@@ -79,9 +79,13 @@ standing-cowboy attractor; the ladder that works:
 
 1. **Stride poses** (small delta from canon): txt2img with **delayed IPA**
    (`start_at 0.25`, linear, w0.85) — pose forms in early denoising, identity
-   locks late. Walk-b = **mirror the legs band of walk-a as a file-op**
-   (precedent: card `_mirror` views); regenerating it restyles the frame even
-   at denoise 0.38 — don't.
+   locks late. For the opposite stride, **seed-hunt a draft batch** (5 seeds,
+   15 steps) with the same recipe and pick the frame with the other leg
+   forward — same method ⇒ same style (walk-b_v5 landed at style-distance
+   0.083, the best of the set). Partial-figure mirroring of the legs band was
+   tried and is now BANNED (00-shared-style QA gate): ¾-view limb attachments
+   are asymmetric and the composite reads anatomically wrong. img2img re-gen
+   of a mirrored init restyles the frame even at denoise 0.38 — also don't.
 2. **Arm / drastic poses**: **pose-collage img2img transplant** — composite the
    pose from the character's own matted card pixels (cut+rotate real
    arm/gun/torso; painted shapes get "corrected" away at keeper steps), then
@@ -95,6 +99,11 @@ standing-cowboy attractor; the ladder that works:
    `isnet-general-use` for pose frames. Soft glows (muzzle flash) don't survive
    any matting — don't bake them in; effects ship as `art/vfx/` overlay sprites
    (engine composites additively at the anchor point).
+5. **QA gate (mandatory, see 00-shared-style.md):** every candidate runs
+   `art/tools/qa_pose_frame.py` (Tier 1) and the in-graph openpose skeleton
+   check (Tier 2: upload candidate → pose-source LoadImage ⑦ → mute SaveImage
+   → queue → inspect skeleton preview) BEFORE keeper status. Scale drift on a
+   good frame is fixed by deterministic normalization, not a reroll.
 
 Workflow: `character_ipadapter.json` now carries a parked VAEEncode
 (LoadImage ⑦ → VAEEncode → wire to KSampler.latent for the transplant rung;
