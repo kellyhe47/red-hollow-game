@@ -14,7 +14,6 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { Material } from '@babylonjs/core/Materials/material';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
@@ -25,6 +24,15 @@ import type { VisualDef, VisualResolver } from '../art/resolver.js';
 import { toV3, PALETTE } from '../scene/environment.js';
 import { CardLibrary, ReliefCardMeshes, updateSector, type FacingSector } from './card-set.js';
 import { PropCardLibrary } from './prop-cards.js';
+import {
+  CARD_ALPHA_CUTOFF,
+  LEGACY_UNLIT_TINT,
+  bindPropCardTextures,
+  isSharedCardMaterial,
+  propCardMaterial,
+  setEmissiveFloor,
+  setHitFlash,
+} from './card-materials.js';
 
 /** Hero classes get the lantern-amber x-ray tint; monsters ember-red. */
 const HERO_CHARACTERS = new Set(['gunslinger', 'rancher', 'sawbones']);
@@ -63,7 +71,6 @@ interface BoundView {
   cardViewName: string | null;
   cardViews: Map<string, Mesh> | null;
   cardSilhouettes: Map<string, Mesh> | null;
-  cardRims: Map<string, Mesh> | null;
   cardHeightPx: Map<string, number> | null;
   lastPos: [number, number] | null;
   /** Active anim_* view overriding the facing view, or null. */
@@ -155,7 +162,6 @@ export class MatchViewBinder {
     const viewNames = [...new Set(Object.values(facingMap))];
     const cardViews = new Map<string, Mesh>();
     const cardSilhouettes = new Map<string, Mesh>();
-    const cardRims = new Map<string, Mesh>();
     const cardHeightPx = new Map<string, number>();
     const silTint = Color3.FromHexString(
       HERO_CHARACTERS.has(character) ? PALETTE.lanternAmber : PALETTE.emberRed,
@@ -183,18 +189,6 @@ export class MatchViewBinder {
         sil.isPickable = false;
         this.glow?.addExcludedMesh(sil);
         cardSilhouettes.set(viewName, sil);
-      }
-      const rimMaster = this.reliefs.rimMaster(character, viewName, height, alphaCutOff, silTint);
-      if (rimMaster) {
-        const rim = rimMaster.clone(`cardrimclone_${id}_${viewName}`);
-        rim.parent = tilt;
-        rim.scaling.setAll(1.035);
-        rim.position.y = clone.position.y - 0.02;
-        rim.position.z = 0.05; // just behind the card face
-        rim.setEnabled(false);
-        rim.isPickable = false;
-        this.glow?.addExcludedMesh(rim);
-        cardRims.set(viewName, rim);
       }
     }
 
@@ -233,18 +227,6 @@ export class MatchViewBinder {
           this.glow?.addExcludedMesh(sil);
           cardSilhouettes.set(viewName, sil);
         }
-        const rimMaster = this.reliefs.rimMaster(character, viewName, height, alphaCutOff, silTint);
-        if (rimMaster) {
-          const rim = rimMaster.clone(`cardrimclone_${id}_${viewName}`);
-          rim.parent = tilt;
-          rim.scaling.setAll(k * 1.035);
-          rim.position.y = clone.position.y - 0.02;
-          rim.position.z = 0.05;
-          rim.setEnabled(false);
-          rim.isPickable = false;
-          this.glow?.addExcludedMesh(rim);
-          cardRims.set(viewName, rim);
-        }
       }
     }
 
@@ -266,7 +248,6 @@ export class MatchViewBinder {
       cardViewName: null,
       cardViews,
       cardSilhouettes,
-      cardRims,
       cardHeightPx,
       lastPos: null,
       animName: null,
@@ -296,9 +277,6 @@ export class MatchViewBinder {
     if (view.cardSilhouettes) {
       for (const [name, mesh] of view.cardSilhouettes) mesh.setEnabled(name === viewName);
     }
-    if (view.cardRims) {
-      for (const [name, mesh] of view.cardRims) mesh.setEnabled(name === viewName);
-    }
     view.main = target;
     view.cardViewName = viewName;
     view.cardSector = sector;
@@ -323,9 +301,6 @@ export class MatchViewBinder {
     if (view.cardSilhouettes) {
       for (const [n, mesh] of view.cardSilhouettes) mesh.setEnabled(n === name);
     }
-    if (view.cardRims) {
-      for (const [n, mesh] of view.cardRims) mesh.setEnabled(n === name);
-    }
     view.main = target;
   }
 
@@ -347,9 +322,6 @@ export class MatchViewBinder {
     if (view.cardSilhouettes) {
       for (const mesh of view.cardSilhouettes.values()) mesh.visibility = v;
     }
-    if (view.cardRims) {
-      for (const mesh of view.cardRims.values()) mesh.visibility = v;
-    }
   }
 
   /** Placeable standee: feet-pivoted, back-tilted, lit + normal-mapped. */
@@ -366,14 +338,7 @@ export class MatchViewBinder {
     const main = MeshBuilder.CreatePlane(`prop_${id}`, { width: 1, height: 1 }, this.scene);
     main.parent = pivot;
     main.rotation.y = Math.PI;
-    const mat = new StandardMaterial(`view_mat_${id}`, this.scene);
-    mat.specularColor = new Color3(0.03, 0.02, 0.02);
-    mat.maxSimultaneousLights = 8;
-    mat.emissiveColor = Color3.Black();
-    mat.useAlphaFromDiffuseTexture = true;
-    mat.transparencyMode = Material.MATERIAL_ALPHATESTANDBLEND;
-    mat.alphaCutOff = 0.02;
-    mat.backFaceCulling = false;
+    const mat = propCardMaterial(`view_mat_${id}`, this.scene);
     main.material = mat;
     this.glow?.addExcludedMesh(main);
     this.applyPropSprite(main, mat, def.sprite, def.height);
@@ -391,7 +356,7 @@ export class MatchViewBinder {
       root, tilt: null, bobWeight: 0,
       main, hpBar: bar, hpFill: fill, flashUntil: 0, baseTint: Color3.White(),
       cardCharacter: null, cardHeight: 0, cardSector: null, cardViewName: null,
-      cardViews: null, cardSilhouettes: null, cardRims: null, cardHeightPx: null,
+      cardViews: null, cardSilhouettes: null, cardHeightPx: null,
       lastPos: null, animName: null, leanZ: 0, deathStart: null, legacyCard: false,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       propSprite: def.sprite,
@@ -405,8 +370,7 @@ export class MatchViewBinder {
   private applyPropSprite(main: Mesh, mat: StandardMaterial, sprite: string, height: number): void {
     const loaded = this.props.view(sprite);
     if (!loaded) return;
-    mat.diffuseTexture = loaded.diffuse;
-    mat.bumpTexture = loaded.normal;
+    bindPropCardTextures(mat, loaded.diffuse, loaded.normal);
     main.scaling.x = -height * loaded.aspect;
     main.scaling.y = height;
     main.position.y = height / 2;
@@ -416,7 +380,7 @@ export class MatchViewBinder {
     let def = this.resolver.resolve(key) as VisualDef;
 
     if (def.kind === 'cardset' && this.library.has(def.character)) {
-      return this.buildCardSetView(id, def.character, def.height, def.alphaCutOff ?? 0.35);
+      return this.buildCardSetView(id, def.character, def.height, def.alphaCutOff ?? CARD_ALPHA_CUTOFF);
     }
 
     let legacyPropSprite: string | null = null;
@@ -452,7 +416,7 @@ export class MatchViewBinder {
         mat.useAlphaFromDiffuseTexture = true;
         mat.disableLighting = true;
         mat.emissiveTexture = tex;
-        mat.emissiveColor = new Color3(1.05, 0.98, 0.9);
+        mat.emissiveColor = LEGACY_UNLIT_TINT.clone();
         mat.diffuseColor = Color3.Black();
         this.glow?.addExcludedMesh(main);
         this.addBlobShadow(root, id, height * 0.22);
@@ -501,7 +465,7 @@ export class MatchViewBinder {
       main, hpBar, hpFill, flashUntil: 0, baseTint,
       cardCharacter: def.kind === 'cardset' ? def.character : null,
       cardHeight: def.kind === 'cardset' ? def.height : 0,
-      cardSector: null, cardViewName: null, cardViews: null, cardSilhouettes: null, cardRims: null, cardHeightPx: null,
+      cardSector: null, cardViewName: null, cardViews: null, cardSilhouettes: null, cardHeightPx: null,
       lastPos: null, animName: null, leanZ: 0, deathStart: null, legacyCard,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       propSprite: legacyPropSprite,
@@ -519,8 +483,8 @@ export class MatchViewBinder {
     for (const m of view.root.getChildMeshes()) {
       this.shadows?.removeShadowCaster(m); // no-op for meshes never registered
       const mat = m.material;
-      // card-set clones share cardmat_*/cardsil_* masters — leave those alone
-      if (mat && !mat.name.startsWith('cardmat_') && !mat.name.startsWith('cardsil_')) {
+      // card-set clones share cardmat_/cardsil_/cardrim_ masters — leave those alone
+      if (mat && !isSharedCardMaterial(mat.name)) {
         mat.dispose(true, false); // per-entity material; textures may be shared
       }
     }
@@ -706,15 +670,15 @@ export class MatchViewBinder {
         view.hpFill.scaling.x = Math.max(0.02, hpFrac);
       }
       const mat = view.main.material as StandardMaterial;
+      const selfLitCard =
+        (view.cardCharacter && !view.legacyCard) || (view.propSprite !== null && !view.legacyProp);
       if (view.flashUntil > now) {
-        mat.emissiveColor = new Color3(1.4, 1.25, 1.05);
-      } else if (view.cardCharacter && !view.legacyCard) {
-        // Lantern Treatment: the card is SELF-LIT (emissiveTexture = its own
-        // painting) — this floor keeps the painted colors reading everywhere;
-        // scene lanterns add warmth and normal-map relief on top.
-        mat.emissiveColor.set(0.62, 0.585, 0.54);
+        setHitFlash(mat);
+      } else if (selfLitCard) {
+        // Lantern Treatment floor (see card-materials.ts contract header)
+        setEmissiveFloor(mat);
       } else if (mat.diffuseTexture) {
-        mat.emissiveColor = new Color3(1.05, 0.98, 0.9);
+        mat.emissiveColor.copyFrom(LEGACY_UNLIT_TINT);
       }
     };
 

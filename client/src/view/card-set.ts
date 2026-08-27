@@ -8,12 +8,10 @@ import { Scene } from '@babylonjs/core/scene';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Material } from '@babylonjs/core/Materials/material';
-import { Constants } from '@babylonjs/core/Engines/constants';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import '@babylonjs/core/Misc/tools';
+import { reliefCardMaterial, xraySilhouetteMaterial } from './card-materials.js';
 
 export interface CardViewSpec {
   feet_y: number;
@@ -170,7 +168,6 @@ export function makeCardMesh(name: string, scene: Scene, size: number, sub = 48)
 export class ReliefCardMeshes {
   private masters = new Map<string, Mesh>();
   private silhouettes = new Map<string, Mesh>();
-  private rims = new Map<string, Mesh>();
 
   constructor(
     private readonly scene: Scene,
@@ -187,31 +184,13 @@ export class ReliefCardMeshes {
 
     const mesh = makeCardMesh(`cardmaster_${key}`, this.scene, height);
     const base = this.library.baseUrl();
-    const mat = new PBRMaterial(`cardmat_${key}`, this.scene);
-    const albedo = new Texture(`${base}/${character}/${viewName}.png`, this.scene);
-    albedo.hasAlpha = true;
-    mat.albedoTexture = albedo;
-    mat.useAlphaFromAlbedoTexture = true;
-    mat.transparencyMode = Material.MATERIAL_ALPHATEST;
-    mat.alphaCutOff = alphaCutOff;
-    mat.bumpTexture = new Texture(
-      `${base}/${character}/${viewName}_normal.png`,
+    mesh.material = reliefCardMaterial(
+      key,
       this.scene,
-      undefined, undefined, undefined, undefined,
-      () => { /* missing normal: flat-lit relief, never blocks */ },
+      `${base}/${character}/${viewName}.png`,
+      `${base}/${character}/${viewName}_normal.png`,
+      alphaCutOff,
     );
-    mat.metallic = 0;
-    mat.roughness = 1;
-    mat.maxSimultaneousLights = 8; // hero lanterns must win light slots (default 4 drops them)
-    mat.backFaceCulling = false;
-    // Lantern Treatment (owner fidelity directive): the painting is SELF-LIT —
-    // its baked colors always read, scene lights only add warmth/relief on
-    // top. emissiveColor stays the binder's per-frame dial (floor + hit
-    // flash); without the albedo emissive the all-amber rig multiplies the
-    // art into monotone mud anywhere a lantern doesn't reach.
-    mat.emissiveTexture = albedo;
-    mat.emissiveColor = Color3.Black(); // binder raises the floor per frame
-    mesh.material = mat;
     mesh.applyFog = false; // cavern fog desaturates cards; characters skip it
     try {
       // silhouette-inflation relief: the card becomes a bulged shell
@@ -242,57 +221,18 @@ export class ReliefCardMeshes {
     const base = this.master(character, viewName, height, alphaCutOff);
     if (!base) return null;
     const mesh = base.clone(`cardsil_master_${key}`); // shares displaced geometry
-    const mat = new StandardMaterial(`cardsil_${key}`, this.scene);
-    // alpha must come from opacityTexture: with disableLighting the diffuse
-    // sampler is skipped entirely, so alpha-from-diffuse discards every pixel
-    mat.opacityTexture = (base.material as PBRMaterial).albedoTexture;
-    mat.transparencyMode = Material.MATERIAL_ALPHATESTANDBLEND;
-    mat.alphaCutOff = Math.max(0.45, alphaCutOff); // cut the soft matte fringe (glowing-pane bug)
-    mat.alpha = 0.6;
-    mat.disableLighting = true;
-    mat.emissiveColor = tint.scale(1.5); // unlit through dark geometry — needs the push to read
-    mat.diffuseColor = Color3.Black();
-    mat.specularColor = Color3.Black();
-    mat.backFaceCulling = false;
-    mat.disableDepthWrite = true;
-    mat.depthFunction = Constants.GREATER;
-    mesh.material = mat;
+    mesh.material = xraySilhouetteMaterial(
+      key,
+      this.scene,
+      (base.material as PBRMaterial).albedoTexture!,
+      tint,
+      alphaCutOff,
+    );
     mesh.setEnabled(false);
     this.silhouettes.set(key, mesh);
     return mesh;
   }
 
-  /** Warm rim halo: a slightly inflated unlit copy drawn just behind the
-   * card, so the figure carries a soft lantern-edge that separates it from
-   * dark rock (Lantern Treatment). Normal depth test — unlike the x-ray twin
-   * this only shows where the card itself is visible. */
-  rimMaster(character: string, viewName: string, height: number, alphaCutOff: number, tint: Color3): Mesh | null {
-    const key = `${character}/${viewName}`;
-    const existing = this.rims.get(key);
-    if (existing) return existing;
-    const base = this.master(character, viewName, height, alphaCutOff);
-    if (!base) return null;
-    const mesh = base.clone(`cardrim_master_${key}`); // shares displaced geometry
-    const mat = new StandardMaterial(`cardrim_${key}`, this.scene);
-    mat.opacityTexture = (base.material as PBRMaterial).albedoTexture;
-    // ALPHATEST first: the painting keeps faint low-alpha fringe around the
-    // figure (soft matte edges) — pure blending renders that as a glowing
-    // card-shaped pane. Test at the card's own cutoff, then blend the rest.
-    mat.transparencyMode = Material.MATERIAL_ALPHATESTANDBLEND;
-    mat.alphaCutOff = Math.max(0.45, alphaCutOff);
-    mat.alpha = 0.4;
-    mat.disableLighting = true;
-    mat.emissiveColor = tint;
-    mat.diffuseColor = Color3.Black();
-    mat.specularColor = Color3.Black();
-    mat.backFaceCulling = false;
-    mat.disableDepthWrite = true;
-    mesh.material = mat;
-    mesh.applyFog = false;
-    mesh.setEnabled(false);
-    this.rims.set(key, mesh);
-    return mesh;
-  }
 }
 
 const SECTORS: FacingSector[] = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'];
