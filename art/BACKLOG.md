@@ -7,6 +7,14 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
 
 ## Done
 - [x] A1 mattes → `art/characters/*-card_*` (33)
+- [x] Rancher back card de-doubled → `rancher-card_v2_back.png` (2026-08-27, engine session): the v1
+      back panel held two figures (profile + back) and both were cropped into `cards/rancher/back`, so
+      rancher rendered as a doubled body whenever he faced N/NE/NW. Fixed by cropping the true back
+      figure and re-running the card + anim conditioning.
+- [x] Sawbones death frames re-ordered (2026-08-27, engine session): the delivered pair was assigned
+      opposite to the binder's fall->settle timeline (flat 689px played first, kneeling 899px second,
+      so he rose off the ground as he died). Republished as `death-fall_v3` / `death-slump_v4`;
+      all three heroes now go tall->short like gunslinger. Originals kept.
 - [x] A2 normal/AO for 4 hab/decking textures · A3 `saloon-planking_v2` · facade `_emissive` masks
 - [x] Card-conditioning pipeline → `art/characters/cards/` (feet manifest, sprite normals, 8-way)
 
@@ -53,6 +61,14 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       frames pose-continuous.
 
 ## Queued (Comfy generation — costs credits, run through the existing pipeline contracts)
+- [ ] **Sawbones rear view (painted)** — the only hero without a real back painting. `sawbones-card_v3_back`
+      was a gunslinger-duster back with a bald head inpainted on (see asset-log), so in engine he turned
+      into a different character at N/NE/NW. Interim fix shipped 2026-08-27 by the engine session:
+      `sawbones-card_v4_back.png` = his own front painting mirrored with the face repainted as a shaded
+      rear skull — on-character and correct in palette/build at game scale, but the skull is procedural
+      and reads soft close up. A real rear turnaround panel (bald occiput, fur collar from behind, apron
+      straps, cleaver) would replace it; bump to `_v5_back` and re-run
+      `build_character_cards.py` + `build_anim_frames.py` + `client/scripts/sync-art.mjs`.
 - [ ] **Huddled-civilian door cards** (agent needs #2, painted part): 2-3 small civilian-group
       cards per shelter doorway. Suits the characters-pipeline framing; hand to the placeables
       agent after its 8 keepers, or a characters-pipeline revival.

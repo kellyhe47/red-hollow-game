@@ -160,6 +160,37 @@ widgets/queueing/saving in the same graph WILL clobber each other. Protocol:
 
 **Misc:** `client/public/` is now gitignored — still `cp` the conditioned cards there (runtime needs them on disk), but only repo-side files + the already-tracked manifest go in the commit. Draft cost profile that worked: 3–5 hunt batches (4×15 steps) + 1–2 keeper refines (1×28) per state.
 
+## Turnaround panel audit — check the CARD, not the sheet (2026-08-27, engine session)
+
+Two hero back views shipped broken and both survived because nobody looked at the
+conditioned card in engine at a rear facing. `build_character_cards.py` crops whatever
+alpha it finds, so a bad panel becomes a bad card silently.
+
+- **Rancher**: the v1 back panel holds **two figures** (a left profile plus the true back).
+  Both were cropped, so `cards/rancher/back{,_mirror}` rendered a doubled body at N/NE/NW.
+  Fixed by cropping the true back figure into `rancher-card_v2_back.png` (highest version
+  per `(char, view)` wins in the builder — no code change needed).
+- **Sawbones**: `sawbones-card_v3_back` was built by transplanting a **gunslinger back pose**
+  and inpainting the head bald (its own asset-log row says so). In engine sawbones turned
+  into a different character — different build, different costume, brown instead of
+  bone-white/rust — every time he walked north. Interim `sawbones-card_v4_back.png` is his
+  own front painting mirrored with the face repainted as a shaded rear skull; a real painted
+  rear panel is queued in `art/BACKLOG.md`.
+
+**Do this before calling a turnaround set done:** for each character, run the alpha column
+profile on the back panel (`(alpha>32).sum(axis=0)` → look for more than one run) and view
+`cards/<char>/{front,threequarter,back}.png` side by side against `canon.png`. A back panel
+transplanted from another character is an identity FAIL even when the head is right — judge
+the costume and build, not just the head.
+
+**Death-frame order is a contract, not a preference.** The binder plays `anim_death_fall` for
+`DEATH_FALL_S` (0.28s) and then holds `anim_death_slump` while the card fades, so the first
+frame must be the TALLER mid-collapse pose and the second the settled one. Measure it before
+delivering — gunslinger 874px -> 543px, rancher 872px -> 495px. Sawbones shipped 689px -> 899px
+(flat first, kneeling second) and read as a corpse standing back up; republished 2026-08-27 as
+`death-fall_v3` / `death-slump_v4`. A one-line check:
+`python3 -c "import numpy as np;from PIL import Image;[print(s,np.nonzero(np.asarray(Image.open(f'art/characters/cards/<char>/anim_death_{s}.png'))[...,3]>32)[0].ptp()) for s in ('fall','slump')]"`
+
 ## Field notes from the shambler anim run (2026-08-27, session 4) — additions
 
 **Clipboard uploads race between agents.** The `osascript` clipboard-paste channel is a

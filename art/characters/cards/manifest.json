@@ -381,24 +381,24 @@
     "back": {
       "feet_y": 973,
       "bbox": [
-        152,
+        323,
         53,
-        875,
+        701,
         975
       ],
       "px_height": 923,
-      "source": "characters/rancher-card_v1_back.png"
+      "source": "characters/rancher-card_v2_back.png"
     },
     "back_mirror": {
       "feet_y": 973,
       "bbox": [
-        148,
+        322,
         53,
-        871,
+        700,
         975
       ],
       "px_height": 923,
-      "source": "characters/rancher-card_v1_back.png",
+      "source": "characters/rancher-card_v2_back.png",
       "mirrored_from": "back"
     },
     "canon": {
@@ -677,26 +677,26 @@
   },
   "sawbones": {
     "back": {
-      "feet_y": 956,
+      "feet_y": 963,
       "bbox": [
-        138,
-        56,
-        899,
-        956
+        319,
+        88,
+        745,
+        963
       ],
-      "px_height": 901,
-      "source": "characters/sawbones-card_v3_back.png"
+      "px_height": 876,
+      "source": "characters/sawbones-card_v4_back.png"
     },
     "back_mirror": {
-      "feet_y": 956,
+      "feet_y": 963,
       "bbox": [
-        124,
-        56,
-        885,
-        956
+        278,
+        88,
+        704,
+        963
       ],
-      "px_height": 901,
-      "source": "characters/sawbones-card_v3_back.png",
+      "px_height": 876,
+      "source": "characters/sawbones-card_v4_back.png",
       "mirrored_from": "back"
     },
     "canon": {
@@ -755,29 +755,6 @@
       "NW": "back_mirror"
     },
     "anim_death_fall": {
-      "feet_y": 892,
-      "bbox": [
-        293,
-        209,
-        909,
-        897
-      ],
-      "px_height": 689,
-      "source": "characters/anim/sawbones-anim-death-fall_v2_rgba.png"
-    },
-    "anim_death_fall_mirror": {
-      "feet_y": 892,
-      "bbox": [
-        114,
-        209,
-        730,
-        897
-      ],
-      "px_height": 689,
-      "source": "characters/anim/sawbones-anim-death-fall_v2_rgba.png",
-      "mirrored_from": "anim_death_fall"
-    },
-    "anim_death_slump": {
       "feet_y": 959,
       "bbox": [
         140,
@@ -786,9 +763,9 @@
         961
       ],
       "px_height": 899,
-      "source": "characters/anim/sawbones-anim-death-slump_v3_rgba.png"
+      "source": "characters/anim/sawbones-anim-death-fall_v3_rgba.png"
     },
-    "anim_death_slump_mirror": {
+    "anim_death_fall_mirror": {
       "feet_y": 959,
       "bbox": [
         14,
@@ -797,7 +774,30 @@
         961
       ],
       "px_height": 899,
-      "source": "characters/anim/sawbones-anim-death-slump_v3_rgba.png",
+      "source": "characters/anim/sawbones-anim-death-fall_v3_rgba.png",
+      "mirrored_from": "anim_death_fall"
+    },
+    "anim_death_slump": {
+      "feet_y": 892,
+      "bbox": [
+        293,
+        209,
+        909,
+        897
+      ],
+      "px_height": 689,
+      "source": "characters/anim/sawbones-anim-death-slump_v4_rgba.png"
+    },
+    "anim_death_slump_mirror": {
+      "feet_y": 892,
+      "bbox": [
+        114,
+        209,
+        730,
+        897
+      ],
+      "px_height": 689,
+      "source": "characters/anim/sawbones-anim-death-slump_v4_rgba.png",
       "mirrored_from": "anim_death_slump"
     },
     "anim_fire": {
