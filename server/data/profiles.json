@@ -28,5 +28,15 @@
       "Q": 0,
       "E": 0
     }
+  },
+  "debug": {
+    "accountId": "debug",
+    "lifetimeXp": 0,
+    "level": 1,
+    "skillPoints": 0,
+    "abilities": {
+      "Q": 0,
+      "E": 0
+    }
   }
 }

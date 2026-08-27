@@ -20,7 +20,6 @@ import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
-import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { COLONY_MAP } from '@red-hollow/sim';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 
@@ -501,16 +500,18 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     pipeline.bloomWeight = 0.5;
     pipeline.bloomKernel = 48;
     pipeline.imageProcessingEnabled = true;
-    // ACES tone mapping (the lantern rig is HDR — a ring of 16 point lamps
-    // easily drives a lit surface past 1.0). Without it those pixels CLIP,
-    // which desaturates toward white and erases both the painting's own
-    // colour and the depth-derived AO baked into the character cards: the
-    // "flat pale sticker" read. Rolling the highlights off instead keeps the
-    // colour and the form. Exposure is raised to pay for the roll-off. */
-    pipeline.imageProcessing.toneMappingEnabled = true;
-    pipeline.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+    // Tone mapping stays OFF. ACES was tried here to stop the 16-lamp lantern
+    // rig clipping lit surfaces past 1.0 (the "flat pale sticker" read on the
+    // cards), but it crushed the whole scene: the pinned combat snapshot went
+    // dark and muddy, and paying for the roll-off with exposure (tested up to
+    // 1.75) only trades the darkness for a washed, desaturated grade that
+    // flattens the Lantern Deep reds and ambers. Clipping a few lamp cores is
+    // cheaper than losing the palette. If highlight roll-off is revisited,
+    // recalibrate the LIGHT RIG rather than the post grade, and re-baseline
+    // e2e/visual.spec.ts-snapshots/combat-darwin.png as a deliberate change.
+    pipeline.imageProcessing.toneMappingEnabled = false;
     pipeline.imageProcessing.contrast = 1.12;
-    pipeline.imageProcessing.exposure = 1.15;
+    pipeline.imageProcessing.exposure = 1.05;
     pipeline.imageProcessing.vignetteEnabled = true;
     pipeline.imageProcessing.vignetteWeight = 1.9;
     pipeline.imageProcessing.vignetteColor = new Color4(0.05, 0.01, 0, 1);
