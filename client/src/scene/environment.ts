@@ -563,6 +563,9 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   shelterRingMat.emissiveColor = hex(PALETTE.lanternAmber).scale(0.8);
   shelterRingMat.diffuseColor = Color3.Black();
   shelterRingMat.disableLighting = true;
+  // ground marker: must never depth-occlude characters (cards render in a
+  // later group and paint over; see binder CARD_RENDER_GROUP)
+  shelterRingMat.disableDepthWrite = true;
   const facadeEmissives = new Map<string, { mat: StandardMaterial; inhabited: Texture | null; plain: Texture | null }>();
   for (const hs of COLONY_MAP.hotspots) {
     const [hw, hd] = hs.halfExtents;
@@ -810,6 +813,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   const padRing = MeshBuilder.CreateTorus('spawn_ring', { diameter: 5.2, thickness: 0.12 }, scene);
   padRing.position = toV3(COLONY_MAP.teamSpawn, 0.14);
   const padMat = new StandardMaterial('mat_pad_ring', scene);
+  padMat.disableDepthWrite = true; // ground marker (see shelterRingMat note)
   padMat.emissiveColor = hex(PALETTE.rustAmber);
   padRing.material = padMat;
 

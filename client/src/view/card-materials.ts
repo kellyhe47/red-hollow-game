@@ -37,7 +37,7 @@ export const CARD_ALPHA_CUTOFF = 0.35;
  * before blending (the glowing-pane bug). Never blend below this. */
 export const FRINGE_ALPHA_CUTOFF = 0.45;
 /** Self-lit floor: painted colors read everywhere, lanterns add on top. */
-const EMISSIVE_FLOOR = new Color3(0.52, 0.49, 0.45);
+const EMISSIVE_FLOOR = new Color3(0.58, 0.55, 0.51);
 /** Hit-flash white (R-64 feel hook). */
 const HIT_FLASH = new Color3(1.4, 1.25, 1.05);
 /** Legacy flat-billboard fallbacks are fully unlit — this warm near-white IS
@@ -75,10 +75,16 @@ export function reliefCardMaterial(
     undefined, undefined, undefined, undefined,
     () => { /* missing normal: flat-lit relief, never blocks */ },
   );
-  bump.level = 1.6; // volume must READ: relief shading beats the self-lit floor
+  bump.level = 1.1; // relief reads without lantern hotspots clipping to yellow
   mat.bumpTexture = bump;
   mat.metallic = 0;
   mat.roughness = 1;
+  // Self-lit contract: scene lights SEASON the painting, they don't light it.
+  // Full-strength point lanterns on steep relief normals clipped to pure
+  // yellow chunks (the bleed bug's final form) — halve direct light and kill
+  // the residual dielectric specular sparkle.
+  mat.directIntensity = 0.5;
+  mat.specularIntensity = 0.1;
   mat.maxSimultaneousLights = 8; // hero lanterns must win light slots (default 4 drops them)
   mat.backFaceCulling = false;
   mat.emissiveTexture = albedo; // SELF-LIT (see contract header)
@@ -105,13 +111,7 @@ export function xraySilhouetteMaterial(
   mat.emissiveColor = tint.scale(1.5); // unlit through dark geometry — needs the push to read
   mat.diffuseColor = Color3.Black();
   mat.specularColor = Color3.Black();
-  // Cull the away-facing half of the displaced shell: with both sides drawn,
-  // the shell's rear fragments are genuinely behind its front, PASS the
-  // GREATER test, and blend tint chunks onto the visible card (the yellow
-  // bleed bug). Cards are viewed through their reverse face, so flip the
-  // winding and cull.
-  mat.backFaceCulling = true;
-  mat.sideOrientation = Material.ClockWiseSideOrientation;
+  mat.backFaceCulling = false;
   mat.disableDepthWrite = true;
   mat.depthFunction = Constants.GREATER;
   return mat;

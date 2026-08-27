@@ -46,6 +46,13 @@ const ANIM_VIEWS = [
 ];
 /** Sectors whose facing views are the mirrored paintings — anim frames follow. */
 const MIRROR_SECTORS = new Set(['SW', 'W', 'NW']);
+/** Cards draw after the world (depth kept, so buildings still occlude) —
+ * ground marker rings render beneath characters instead of slicing yellow
+ * arcs across their tilted-back upper bodies. */
+const CARD_RENDER_GROUP = 1;
+/** X-ray twins sit this far toward the camera (tilt-local -z) so they never
+ * out-depth their own card's displaced shell (see silhouetteMaster). */
+const SIL_CAMERA_NUDGE = -0.1;
 const DEATH_FALL_S = 0.28;   // fall frame, then slump
 const DEATH_FADE_START_S = 1.0;
 const DEATH_FADE_S = 0.6;    // slump dissolves over this window
@@ -112,6 +119,7 @@ export class MatchViewBinder {
     this.library = new CardLibrary(scene);
     this.props = new PropCardLibrary(scene);
     this.reliefs = new ReliefCardMeshes(scene, this.library);
+    scene.setRenderingAutoClearDepthStencil(CARD_RENDER_GROUP, false);
   }
 
   private addBlobShadow(root: TransformNode, id: string, radius: number): void {
@@ -172,6 +180,7 @@ export class MatchViewBinder {
       if (!masterMesh || !spec) continue;
       const clone = masterMesh.clone(`card_${id}_${viewName}`);
       clone.parent = tilt;
+      clone.renderingGroupId = CARD_RENDER_GROUP;
       clone.position.y = -(1 - spec.feet_y / 1023) * height; // feet row on the ground
       clone.setEnabled(false);
       clone.isPickable = false;
@@ -184,7 +193,9 @@ export class MatchViewBinder {
       if (silMaster) {
         const sil = silMaster.clone(`cardsilclone_${id}_${viewName}`);
         sil.parent = tilt;
+        sil.renderingGroupId = CARD_RENDER_GROUP;
         sil.position.y = clone.position.y;
+        sil.position.z = SIL_CAMERA_NUDGE;
         sil.setEnabled(false);
         sil.isPickable = false;
         this.glow?.addExcludedMesh(sil);
@@ -208,6 +219,7 @@ export class MatchViewBinder {
           : 1;
         const clone = masterMesh.clone(`card_${id}_${viewName}`);
         clone.parent = tilt;
+        clone.renderingGroupId = CARD_RENDER_GROUP;
         clone.scaling.setAll(k);
         clone.position.y = -k * (1 - spec.feet_y / 1023) * height;
         clone.setEnabled(false);
@@ -220,8 +232,10 @@ export class MatchViewBinder {
         if (silMaster) {
           const sil = silMaster.clone(`cardsilclone_${id}_${viewName}`);
           sil.parent = tilt;
+          sil.renderingGroupId = CARD_RENDER_GROUP;
           sil.scaling.setAll(k);
           sil.position.y = clone.position.y;
+          sil.position.z = SIL_CAMERA_NUDGE;
           sil.setEnabled(false);
           sil.isPickable = false;
           this.glow?.addExcludedMesh(sil);

@@ -220,7 +220,12 @@ export class ReliefCardMeshes {
     if (existing) return existing;
     const base = this.master(character, viewName, height, alphaCutOff);
     if (!base) return null;
-    const mesh = base.clone(`cardsil_master_${key}`); // shares displaced geometry
+    // FLAT quad, not the displaced shell: the shell's rear/valley fragments
+    // are deeper than its own front, pass the GREATER test, and paint tint
+    // chevrons on the visible card (the yellow-bleed bug). A flat twin nudged
+    // toward the camera can never beat its own card — only real occluders
+    // (buildings) reveal it. Binder offsets clones by SIL_CAMERA_NUDGE.
+    const mesh = makeCardMesh(`cardsil_master_${key}`, this.scene, height);
     mesh.material = xraySilhouetteMaterial(
       key,
       this.scene,
