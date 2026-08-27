@@ -32,6 +32,13 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       isnet-matted `_rgba`), logged in asset-log.csv; recipe = "Animation-pose rung" in
       `docs/comfy-prompts/02-characters-agent.md`; workflow `character_ipadapter.json` updated
       (parked VAEEncode img2img rung). Remaining 7 characters queued behind owner review.
+- [x] **Rancher animation keyframes** (2026-08-26, characters-anim agent): 6 pose frames →
+      `art/characters/anim/rancher-anim-*` (walk-a/b, ready = shotgun leveled, fire = recoil,
+      death-fall, death-slump; raw + isnet `_rgba`), all through the mandatory QA gate (T1
+      script + T2 openpose skeleton), logged in asset-log.csv; conditioned into
+      `art/characters/cards/rancher/anim_*` + manifest + client/public copy. Own workflow copy
+      "Characters IPAdapter — rancher" per concurrent-agent protocol. Lasso stays a Q-ability
+      VFX overlay (owner directive), not a keyframe.
 
 ## Queued (Comfy generation — costs credits, run through the existing pipeline contracts)
 - [ ] **Huddled-civilian door cards** (agent needs #2, painted part): 2-3 small civilian-group
