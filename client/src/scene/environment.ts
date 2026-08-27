@@ -580,19 +580,41 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     lantern.range = 16;
 
     // "Civilians inside" must read at a glance (owner 2026-08-26): a string
-    // of warm bulbs across the facade top + an amber ground ring around the
-    // footprint. The shell darkens both when the shelter is lost (R-12).
+    // of warm bulbs strung around the whole tier-0 roof edge + an amber
+    // ground ring. The shell darkens both when the shelter is lost (R-12).
     const markers: Mesh[] = [];
-    const BULBS = 7;
-    for (let b = 0; b < BULBS; b++) {
-      const bulb = MeshBuilder.CreateSphere(`shelter_bulb_${hs.id}_${b}`, { diameter: 0.22, segments: 6 }, scene);
-      const bx = hs.pos[0] - hw + (hw * 2 * (b + 0.5)) / BULBS;
-      // gentle catenary sag between the facade corners
-      const sag = 0.28 * Math.sin((Math.PI * (b + 0.5)) / BULBS);
-      bulb.position.set(bx, 3.45 - sag, hs.pos[1] - hd - 0.14);
-      bulb.material = shelterBulbMat;
-      bulb.isPickable = false;
-      markers.push(bulb);
+    {
+      // walk the roof-edge perimeter; sag per span so each edge reads as a
+      // hung string, not a straight rail
+      const ox = hw + 0.14;
+      const oz = hd + 0.14;
+      const corners: [number, number][] = [
+        [-ox, -oz], [ox, -oz], [ox, oz], [-ox, oz],
+      ];
+      let bulbIdx = 0;
+      for (let e = 0; e < 4; e++) {
+        const [ax, az] = corners[e]!;
+        const [bx2, bz2] = corners[(e + 1) % 4]!;
+        const len = Math.hypot(bx2 - ax, bz2 - az);
+        const count = Math.max(3, Math.round(len / 1.1));
+        for (let b = 0; b < count; b++) {
+          const t = (b + 0.5) / count;
+          const bulb = MeshBuilder.CreateSphere(
+            `shelter_bulb_${hs.id}_${bulbIdx++}`,
+            { diameter: 0.22, segments: 6 },
+            scene,
+          );
+          const sag = 0.28 * Math.sin(Math.PI * t);
+          bulb.position.set(
+            hs.pos[0] + ax + (bx2 - ax) * t,
+            3.45 - sag,
+            hs.pos[1] + az + (bz2 - az) * t,
+          );
+          bulb.material = shelterBulbMat;
+          bulb.isPickable = false;
+          markers.push(bulb);
+        }
+      }
     }
     const ring = MeshBuilder.CreateTorus(
       `shelter_ring_${hs.id}`,
