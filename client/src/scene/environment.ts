@@ -141,6 +141,10 @@ interface ClusterResult {
   meshes: Mesh[];
   topY: number;
   topW: number;
+  /** World center + yaw of the top tier's roof (tier jitter drifts it). */
+  topX: number;
+  topZ: number;
+  topRot: number;
 }
 
 /** One township cluster: tiered shrinking levels carved from rock, flat rock
@@ -249,7 +253,7 @@ function buildCluster(
     meshes.push(card);
   }
 
-  return { meshes, topY, topW: w };
+  return { meshes, topY, topW: w, topX: o.cx + ox, topZ: o.cz + oz, topRot: rot };
 }
 
 export interface EnvironmentHandles {
@@ -537,6 +541,37 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
       roofClutter: roofClutterMats,
     });
     const blocks: Mesh[] = [...cluster.meshes];
+
+    // Chapel identity (owner 2026-08-26): a solid timber cross on the top
+    // roof — real 3D boxes (post + crossbar), key-lit and shadowed like the
+    // building, with a faint warm emissive so the silhouette still reads
+    // against the dark cavern dome.
+    if (hs.id === 'hs_chapel') {
+      const crossMat = new StandardMaterial('mat_chapel_cross', scene);
+      crossMat.diffuseColor = hex('#5a3d24');
+      crossMat.emissiveColor = hex(PALETTE.lanternAmber).scale(0.16);
+      crossMat.specularColor = Color3.Black();
+      crossMat.maxSimultaneousLights = 8;
+      const post = MeshBuilder.CreateBox(
+        `hs_${hs.id}_cross_post`,
+        { width: 0.22, height: 2.3, depth: 0.22 },
+        scene,
+      );
+      post.position.set(cluster.topX, cluster.topY + 1.15, cluster.topZ);
+      const bar = MeshBuilder.CreateBox(
+        `hs_${hs.id}_cross_bar`,
+        { width: 1.35, height: 0.24, depth: 0.24 },
+        scene,
+      );
+      bar.position.set(cluster.topX, cluster.topY + 1.62, cluster.topZ);
+      for (const part of [post, bar]) {
+        part.rotation.y = cluster.topRot;
+        part.material = crossMat;
+        part.isPickable = false;
+        part.receiveShadows = true;
+        blocks.push(part);
+      }
+    }
 
     // Painted hab facade on the spawn-facing side, windows lit via the
     // derived emissive mask (silhouettes vanish on loss — strict swap).
