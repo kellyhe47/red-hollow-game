@@ -323,3 +323,61 @@ all hit these.**
 - Full-res downloads one file at a time are throttled to ~1/min in a background
   tab. Draw every frame you want onto **one canvas strip** and download that
   single PNG, then split it locally — six 1024² frames in one ~6s download.
+
+## Quadruped anim runs — overrides that matter (2026-08-27, ravager set)
+
+Applies to ravager / burrower / bull_behemoth. Everything in the sawbones field
+notes still holds; these are the deltas.
+
+- **Tier-2 openpose is useless on quadrupeds.** `OpenposePreprocessor` is
+  human-trained: run on the ravager **canon** it returns a fully black image
+  (max pixel 0, no keypoints) — so the control has no noise floor to judge
+  against and every candidate "passes" vacuously. Substitute
+  **`AnimalPosePreprocessor` ("AnimalPose Estimator (AP10K)",
+  `comfyui_controlnet_aux`)**, which is installed on Comfy Cloud and works:
+  `bbox_detector yolox_l.torchscript.pt`, `pose_estimator
+  rtmpose-m_ap10k_256_bs5.torchscript.pt`, resolution 1024. Wire
+  LoadImage ⑦ → AnimalPose → PreviewImage as a second parked pair (kept in the
+  ravager workflow copy as nodes #37/#38). The canon control gives a clean,
+  fully connected quadruped rig — spine, neck, head triangle and four limb
+  chains — so the Tier-2 criteria become: one connected skeleton, both fore and
+  both hind chains present, no floating limb bones.
+  Known artifact: fully **grounded** poses (carcass on its side) drop occluded
+  joints and can leave one short orphan bone. Check the matte before rerolling —
+  on the ravager slump it was occlusion, not a detached limb.
+- **Anti-standing negatives unlock the death poses.** Death hunts at
+  `start_at 0.30–0.32` came back 100% standing until the negative gained
+  `standing, standing upright, on its feet, four legs supporting the body,
+  walking, running, trotting, alert posture, head raised, sitting, crouching`.
+  With that, `death_slump` (carcass flat on its side) landed in the **first**
+  batch. Do this before reaching for a collage. Also add
+  `human, humanoid, biped, standing on two legs, rider, saddle, leash,
+  collar tag, cute, friendly dog` to keep the animal from drifting bipedal/pet.
+- **death_fall stayed unreachable by prompt** — built the sawbones way, but from
+  the character's own slump keeper: matte rotated **+28°** (head end raised,
+  feet unanchored) over a plain gradient bg sampled from a hunt frame's edge
+  columns, then img2img **d0.45 @ 28 steps**, IPA full-range linear w0.85. Fall
+  and slump then read as one continuous collapse.
+- **Refining a good quadruped hunt frame can make it worse.** walk_a img2img at
+  d0.44 and d0.32 both mangled the folded foreleg the 15-step draft had drawn
+  cleanly. When a hunt frame already passes Tier-1 style-distance, ship it —
+  the refine rung exists to repair identity, and identity never broke here
+  (delayed IPA 0.25–0.32 held the look on every batch).
+- **Matting picks up ground shadow.** `isnet-general-use` keeps the painted
+  ground pool under the animal: strip it with (a) **dedust** — kill pixels with
+  `sat < 0.14 && value > 0.5` (the ravager palette is warm brown; canon has
+  ~0.01% such pixels, a kept shadow ~1%), then (b) **harden** — keep only the
+  largest `alpha > 200` component dilated 3px, which drops the semi-transparent
+  shadow while preserving the feathered figure edge. Run both before
+  largest-component and before the resize.
+- **Normalization for quadrupeds:** bbox height still works — the ravager's
+  running/crouching frames came out 100–115% of canon height, so scale all
+  standing frames to the canon height (807 here, feet baseline 951) and leave
+  the grounded death frames unscaled (translate feet only). The binder already
+  re-normalizes standing anim frames by `px_height` (clamped 0.8–1.2), so
+  landing near canon keeps you out of the clamp.
+- **Browser I/O:** the `a[download]` channel gets **rate-limited by Chrome after
+  ~10 files** and then hangs silently mid-chain. Don't batch-download a hunt
+  batch to pick a frame — render the job's images into a full-screen overlay div
+  in the page (`/view?...` as `<img>`) and screenshot it, then download only the
+  frame you chose, one per JS call.

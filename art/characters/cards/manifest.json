@@ -811,6 +811,144 @@
       "N": "back",
       "NE": "back",
       "NW": "back_mirror"
+    },
+    "anim_death_fall": {
+      "feet_y": 949,
+      "bbox": [
+        137,
+        405,
+        888,
+        951
+      ],
+      "px_height": 547,
+      "source": "characters/anim/ravager-anim-death-fall_v1_rgba.png"
+    },
+    "anim_death_fall_mirror": {
+      "feet_y": 949,
+      "bbox": [
+        135,
+        405,
+        886,
+        951
+      ],
+      "px_height": 547,
+      "source": "characters/anim/ravager-anim-death-fall_v1_rgba.png",
+      "mirrored_from": "anim_death_fall"
+    },
+    "anim_death_slump": {
+      "feet_y": 947,
+      "bbox": [
+        108,
+        601,
+        916,
+        951
+      ],
+      "px_height": 351,
+      "source": "characters/anim/ravager-anim-death-slump_v1_rgba.png"
+    },
+    "anim_death_slump_mirror": {
+      "feet_y": 947,
+      "bbox": [
+        107,
+        601,
+        915,
+        951
+      ],
+      "px_height": 351,
+      "source": "characters/anim/ravager-anim-death-slump_v1_rgba.png",
+      "mirrored_from": "anim_death_slump"
+    },
+    "anim_fire": {
+      "feet_y": 947,
+      "bbox": [
+        98,
+        144,
+        925,
+        951
+      ],
+      "px_height": 808,
+      "source": "characters/anim/ravager-anim-fire_v1_rgba.png"
+    },
+    "anim_fire_mirror": {
+      "feet_y": 947,
+      "bbox": [
+        98,
+        144,
+        925,
+        951
+      ],
+      "px_height": 808,
+      "source": "characters/anim/ravager-anim-fire_v1_rgba.png",
+      "mirrored_from": "anim_fire"
+    },
+    "anim_ready": {
+      "feet_y": 950,
+      "bbox": [
+        95,
+        144,
+        929,
+        951
+      ],
+      "px_height": 808,
+      "source": "characters/anim/ravager-anim-ready_v1_rgba.png"
+    },
+    "anim_ready_mirror": {
+      "feet_y": 950,
+      "bbox": [
+        94,
+        144,
+        928,
+        951
+      ],
+      "px_height": 808,
+      "source": "characters/anim/ravager-anim-ready_v1_rgba.png",
+      "mirrored_from": "anim_ready"
+    },
+    "anim_walk_a": {
+      "feet_y": 947,
+      "bbox": [
+        67,
+        143,
+        956,
+        951
+      ],
+      "px_height": 809,
+      "source": "characters/anim/ravager-anim-walk-a_v1_rgba.png"
+    },
+    "anim_walk_a_mirror": {
+      "feet_y": 947,
+      "bbox": [
+        67,
+        143,
+        956,
+        951
+      ],
+      "px_height": 809,
+      "source": "characters/anim/ravager-anim-walk-a_v1_rgba.png",
+      "mirrored_from": "anim_walk_a"
+    },
+    "anim_walk_b": {
+      "feet_y": 947,
+      "bbox": [
+        36,
+        143,
+        987,
+        951
+      ],
+      "px_height": 809,
+      "source": "characters/anim/ravager-anim-walk-b_v1_rgba.png"
+    },
+    "anim_walk_b_mirror": {
+      "feet_y": 947,
+      "bbox": [
+        36,
+        143,
+        987,
+        951
+      ],
+      "px_height": 809,
+      "source": "characters/anim/ravager-anim-walk-b_v1_rgba.png",
+      "mirrored_from": "anim_walk_b"
     }
   },
   "sawbones": {
