@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Hollow Bestiary — monster animation sets</title>
+<!--
+  Monster counterpart of "The Lantern Treatment" (gunslinger animation set artifact).
+  Serve from repo root (e.g. `python3 -m http.server` then open /art/tools/anim/monsters.html)
+  or open directly via file:// — all art is referenced relatively.
+
+  No painted pose frames exist for monsters yet (queued on the asset track: lunge/spit/gore
+  pose-collages). Every timeline below is code-only motion + VFX sprite overlays on the
+  committed directional cards — i.e. exactly what the binder can ship today, with named
+  slots where painted frames drop in later.
+-->
+<style>
+  :root{
+    --ink:#e8d9c3; --muted:#a08a6e; --faint:#6e5a42;
+    --ground:#120804; --surface:#1d0f07;
+    --line:#3a2412; --sienna:#8a4a24;
+    --amber:#ffb347; --rust:#c9762f; --ember:#c0392b; --acid:#9fce3a;
+    --disp:Georgia,'Times New Roman',serif;
+    --body:'Gill Sans','Avenir Next',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--body);
+    font-size:17px;line-height:1.55;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1060px;margin:0 auto;padding:0 28px 90px}
+
+  header{display:grid;grid-template-columns:1fr 400px;gap:44px;align-items:center;padding:56px 0 40px}
+  .eyebrow{font-family:var(--disp);font-size:12px;letter-spacing:.34em;color:var(--rust);text-transform:uppercase;margin:0 0 14px}
+  h1{font-family:var(--disp);font-weight:700;font-size:clamp(34px,5vw,50px);line-height:1.08;letter-spacing:.06em;margin:0 0 18px}
+  .lede{max-width:52ch;color:var(--muted);margin:0 0 22px}
+  .lede strong{color:var(--ink);font-weight:500}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+  .chip{font-family:var(--body);font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:3px;
+    padding:7px 13px;cursor:pointer}
+  .chip[aria-pressed="true"]{color:var(--ground);background:var(--amber);border-color:var(--amber);font-weight:700}
+  .chip.mon[aria-pressed="true"]{background:var(--ember);border-color:var(--ember);color:var(--ink)}
+  .chip:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+  .stage{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:6px;
+    background:
+      radial-gradient(120% 60% at 50% -8%, rgba(255,179,71,.10), transparent 60%),
+      radial-gradient(90% 34% at 50% 96%, rgba(201,118,47,.20), transparent 70%),
+      linear-gradient(#170a05, #0e0602 78%, #1a0d06)}
+  .stage::before{content:"";position:absolute;left:0;right:0;bottom:17%;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(201,118,47,.35),transparent)}
+  .hero-stage{height:470px}
+  .fig{position:absolute;left:50%;bottom:9%;height:88%;aspect-ratio:1;
+    transform:translateX(-50%);transform-origin:50% 96%}
+  .fig img{width:100%;height:100%;object-fit:contain;display:block;
+    filter:brightness(1.04) drop-shadow(0 0 16px rgba(255,179,71,.18)) drop-shadow(0 0 2px rgba(255,179,71,.3))}
+  .contact{position:absolute;left:50%;bottom:8%;width:30%;height:4.5%;transform:translateX(-50%);
+    background:radial-gradient(50% 50% at 50% 50%, rgba(0,0,0,.72), transparent 70%);border-radius:50%}
+  .statelabel{position:absolute;top:14px;left:16px;font-family:var(--disp);font-size:11px;
+    letter-spacing:.3em;text-transform:uppercase;color:var(--amber);z-index:3}
+  .statesub{position:absolute;top:34px;left:16px;font-size:13px;color:var(--muted);max-width:34ch;z-index:3}
+
+  /* fx overlays */
+  .spark{position:absolute;pointer-events:none;opacity:0;width:30%;aspect-ratio:1;
+    left:72%;top:44%;transform:translate(-50%,-50%);mix-blend-mode:screen}
+  .glob{position:absolute;pointer-events:none;opacity:0;width:16%;aspect-ratio:1;
+    left:58%;top:40%;mix-blend-mode:screen}
+  .spark img,.glob img{width:100%;height:100%;display:block}
+  .hitfx{position:absolute;inset:0;pointer-events:none;opacity:0;
+    background:radial-gradient(60% 50% at 50% 55%, rgba(192,57,43,.45), transparent 75%)}
+  .dust{position:absolute;left:50%;bottom:7%;width:34%;height:13%;transform:translateX(-50%);
+    pointer-events:none;opacity:0;filter:blur(6px);
+    background:radial-gradient(50% 60% at 50% 80%, rgba(200,160,110,.6), transparent 75%)}
+
+  @keyframes swayk{0%,100%{transform:translateX(-50%) rotate(-.7deg)}50%{transform:translateX(-50%) rotate(.7deg) translateY(-3px)}}
+  @keyframes breathek{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.014) translateY(-2px)}}
+  @keyframes twitchk{0%,86%,100%{transform:translateX(-50%)}88%{transform:translateX(calc(-50% - 2px)) rotate(-.8deg)}92%{transform:translateX(calc(-50% + 2px)) rotate(.6deg)}96%{transform:translateX(-50%)}}
+  @keyframes shiverk{0%,100%{transform:translateX(-50%)}15%{transform:translateX(calc(-50% - 5px))}30%{transform:translateX(calc(-50% + 5px))}45%{transform:translateX(calc(-50% - 3px))}60%{transform:translateX(calc(-50% + 2px))}75%{transform:translateX(-50%)}}
+  @keyframes flinchk{0%,100%{transform:translateX(-50%)}20%{transform:translateX(calc(-50% - 2px))}45%{transform:translateX(calc(-50% + 2px))}70%{transform:translateX(-50%)}}
+  @keyframes hitfxk{0%,100%{opacity:0}10%{opacity:1}45%{opacity:0}}
+  @keyframes sparkk{0%{opacity:1;transform:translate(-50%,-50%) scale(.5) rotate(0deg)}70%{opacity:.8}100%{opacity:0;transform:translate(-50%,-50%) scale(1.25) rotate(24deg)}}
+  @keyframes globk{0%{opacity:1;transform:translate(0,0) scale(.6)}45%{opacity:1;transform:translate(140px,-38px) scale(1)}100%{opacity:0;transform:translate(300px,26px) scale(1.15)}}
+  @keyframes dustk{0%{opacity:0;transform:translateX(-50%) scale(.6)}25%{opacity:1}100%{opacity:0;transform:translateX(-50%) scale(1.6)}}
+  @keyframes risek{0%{transform:translateX(-50%) translateY(56%);clip-path:inset(0 0 60% 0)}60%{transform:translateX(-50%) translateY(0);clip-path:inset(0 0 0 0)}75%{transform:translateX(-50%) translateY(-7px)}100%{transform:translateX(-50%) translateY(0)}}
+
+  .sway .fig{animation:swayk var(--spd,3.2s) ease-in-out infinite}
+  .breathe .fig{animation:breathek var(--spd,4.2s) ease-in-out infinite}
+  .twitch .fig{animation:twitchk var(--spd,2.2s) linear infinite}
+  .shiver .fig{animation:shiverk 1.3s linear infinite}
+  .shiver .hitfx{animation:hitfxk 1.3s linear infinite}
+  .flinch .fig{animation:flinchk 1.3s linear infinite}
+  .flinch .hitfx{animation:hitfxk 1.3s linear infinite}
+  .rise .fig{animation:risek var(--spd,2.1s) cubic-bezier(.2,.9,.3,1) infinite}
+  .rise .dust{animation:dustk var(--spd,2.1s) ease-out infinite}
+  @media (prefers-reduced-motion: reduce){ .fig,.spark,.glob,.hitfx,.dust{animation:none !important} }
+
+  h2{font-family:var(--disp);font-weight:500;font-size:24px;letter-spacing:.1em;margin:74px 0 6px}
+  .sub{color:var(--muted);margin:0 0 26px;max-width:70ch}
+  .rule{height:1px;background:linear-gradient(90deg,var(--sienna),transparent 70%);margin-top:10px;margin-bottom:26px}
+
+  .grid6{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .cell .stage{height:280px}
+  .cell .fig{height:82%;bottom:10%}
+  .cell figcaption{padding:12px 4px 0}
+  .cell .name{font-family:var(--disp);font-size:13px;letter-spacing:.2em;text-transform:uppercase}
+  .cell .how{font-size:13.5px;color:var(--muted);margin-top:3px}
+  figure{margin:0}
+
+  .roster{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+  .rcard{border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:12px 10px;text-align:center;cursor:pointer}
+  .rcard[aria-pressed="true"]{border-color:var(--amber)}
+  .rcard img{width:100%;aspect-ratio:1;object-fit:contain;display:block}
+  .rcard .nm{font-family:var(--disp);font-size:12px;letter-spacing:.18em;text-transform:uppercase;margin-top:8px}
+  .rcard .st{font-size:11.5px;color:var(--muted);margin-top:3px}
+  .rcard .sig{font-size:11.5px;color:var(--rust);margin-top:3px;letter-spacing:.06em}
+
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .col{border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:22px 24px}
+  .col h3{font-family:var(--disp);font-size:14px;letter-spacing:.24em;text-transform:uppercase;margin:0 0 4px;color:var(--amber)}
+  .col .who{font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin-bottom:14px}
+  .col ol{margin:0;padding-left:20px;color:var(--muted)}
+  .col li{margin-bottom:9px}
+  .col li b{color:var(--ink);font-weight:500}
+  code{font-size:.88em;color:var(--rust)}
+  .foot{margin-top:70px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--faint)}
+  @media (max-width:860px){
+    header{grid-template-columns:1fr}
+    .grid6,.split{grid-template-columns:1fr}
+    .roster{grid-template-columns:repeat(3,1fr)}
+    .hero-stage{height:400px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <p class="eyebrow">The Red Hollow · monster animation sets</p>
+      <h1>The Hollow Bestiary</h1>
+      <p class="lede"><strong>All five monsters, six states each</strong> — idle, walk, attack, hit, death, spawn — tuned per creature: the Ravager <strong>lunges</strong>, the Spitter <strong>lobs acid</strong>, the Burrower <strong>erupts from the dirt</strong>, the Behemoth <strong>charges and barely flinches</strong>. Every timeline runs on the committed directional cards plus the VFX sprite pack — no new painted frames needed to ship these; pose-collage frames slot in later. Pick a monster, pick a state, or let it cycle.</p>
+      <div class="chips" id="monchips" role="group" aria-label="Monster"></div>
+      <div class="chips" id="chips" role="group" aria-label="Animation state">
+        <button class="chip" data-st="idle">Idle</button>
+        <button class="chip" data-st="walk">Walk</button>
+        <button class="chip" data-st="attack">Attack</button>
+        <button class="chip" data-st="hit">Hit</button>
+        <button class="chip" data-st="death">Death</button>
+        <button class="chip" data-st="spawn">Spawn</button>
+      </div>
+    </div>
+    <div class="stage hero-stage" id="hero">
+      <span class="statelabel" data-r="label">Idle</span>
+      <span class="statesub" data-r="sub"></span>
+      <div class="contact"></div>
+      <div class="fig"><img data-r="img" src="" alt="Monster animation preview"></div>
+      <div class="spark"><img src="../../vfx/hit-spark_v1_256.png" alt=""></div>
+      <div class="glob"><img src="../../vfx/acid-glob_v1_256.png" alt=""></div>
+      <div class="hitfx"></div><div class="dust"></div>
+    </div>
+  </header>
+
+  <h2>The roster</h2>
+  <div class="rule"></div>
+  <p class="sub">Stats from <code>sim/src/config/monsters.ts</code>. Each creature's attack style drives its set: melee swipe, sprint-lunge, ranged acid lob, hotspot slam, gore charge. Click a card to load it above.</p>
+  <div class="roster" id="roster"></div>
+
+  <h2>The six states, side by side</h2>
+  <div class="rule"></div>
+  <p class="sub" id="gridsub">Each stage loops one state for the selected monster. Idle, hit and spawn are CSS loops; walk, attack and death are JS timelines — the same step lists the binder state machine will run, driven by sim state (moving / attacking / hit / dead / spawning).</p>
+  <div class="grid6" id="grid"></div>
+
+  <h2>What ships now vs. what the asset track adds</h2>
+  <div class="rule"></div>
+  <div class="split">
+    <div class="col">
+      <h3>Code side — ships today</h3>
+      <div class="who">binder · no new art required</div>
+      <ol>
+        <li><b>These exact timelines</b> as a per-type state table in the binder: transform steps (offset, rotation, scale, opacity) on the existing facing-mapped cards.</li>
+        <li><b>VFX overlays from the committed pack</b> — <code>hit-spark</code> on melee connects, <code>acid-glob</code> projectile for the Spitter, dust quads for spawn / stomp / death.</li>
+        <li><b>Per-type cadence</b> — walk-cycle frequency scaled by <code>speed</code> (Ravager 5.0 skitters, Behemoth 1.5 stomps), hit reaction scaled by <code>mass</code> (the Behemoth flinches, it never staggers).</li>
+      </ol>
+    </div>
+    <div class="col">
+      <h3>Asset side — painted upgrades</h3>
+      <div class="who">asset track · queued, per the gunslinger recipe</div>
+      <ol>
+        <li><b>Pose-collage frames per monster</b> (~4–6 each): lunge-extended, spit-open-maw, gore-lowered-horns, burrow-half-emerged, death-collapse — same IP-Adapter identity lock + img2img transplant rung proven on the gunslinger.</li>
+        <li><b>Drop-in slots</b> — each timeline step names a frame key (<code>canon</code> today); a painted frame replaces the key without touching the timeline.</li>
+        <li><b>Priority order</b> — Spitter maw + Behemoth gore read most at game zoom; Shambler can live on code motion longest.</li>
+      </ol>
+    </div>
+  </div>
+
+  <p class="foot">Cards: <code>art/characters/cards/&lt;type&gt;/</code> (BiRefNet-matted, feet-baseline manifest). VFX: <code>art/vfx/</code>. Motion here is CSS/JS approximating the binder timelines; in-engine adds relief normal maps, lantern relight, cast shadows and the motion-bob already in the binder. Monster pose-frame generation is queued on the asset track — see <code>art/BACKLOG.md</code>.</p>
+</div>
+
+<script>
+(function(){
+  var CARDS='../../characters/cards/';
+  // Per-monster definition: stats (from sim/src/config/monsters.ts), signature move,
+  // per-state timelines. cls states loop in CSS (speed via --spd); step states are JS
+  // timelines: {t:ms, x,y:px, r:deg, s:scale, o:opacity, fx:'spark'|'glob'|'dust'|'ember'}
+  var MON={
+    'shambler':{
+      name:'Shambler', stats:'60 hp · spd 2.0 · dmg 10', sig:'melee swipe',
+      idle:{cls:'sway',spd:'3.6s',sub:'slow hungry sway'},
+      hit:{cls:'shiver',sub:'full-body shudder + ember flash'},
+      spawn:{cls:'rise',spd:'2.3s',sub:'drags itself up out of the dirt'},
+      walk:{sub:'lurching shamble — uneven, dragging',steps:[
+        {t:280,y:-3,r:-2},{t:330,y:0,r:1},{t:280,y:-4,r:2.4},{t:330,y:0,r:-1}]},
+      attack:{sub:'wind-up, claw swipe, ragged recover',steps:[
+        {t:400,x:-7,r:-4},{t:130,x:14,r:5,fx:'spark'},{t:180,x:6,r:2},{t:460,x:0,r:0}]},
+      death:{sub:'buckles, keels over, fades',steps:[
+        {t:300},{t:260,r:-9,y:5},{t:520,r:-16,y:14,fx:'dust'},{t:600,r:-16,y:16,o:.45},{t:500,r:-16,y:16,o:0},{t:400,o:0}]}
+    },
+    'ravager':{
+      name:'Ravager', stats:'40 hp · spd 5.0 · dmg 8', sig:'sprint-lunge',
+      idle:{cls:'twitch',spd:'2.1s',sub:'coiled — twitching, ready to bolt'},
+      hit:{cls:'shiver',sub:'sharp recoil + ember flash'},
+      spawn:{cls:'rise',spd:'1.6s',sub:'springs up fast, little dust'},
+      walk:{sub:'high-frequency skitter — fastest cycle in the pack',steps:[
+        {t:130,y:-5,r:1.5},{t:130,y:-1,r:-1.5},{t:130,y:-6,r:1.5},{t:130,y:-1,r:-1.5}]},
+      attack:{sub:'crouch, explosive lunge, snap back',steps:[
+        {t:300,y:5,s:.96,x:-8},{t:110,x:58,r:6,s:1.02,fx:'spark'},{t:150,x:34,r:3},{t:320,x:0,r:0,s:1}]},
+      death:{sub:'mid-stride collapse — quick, like it lived',steps:[
+        {t:180},{t:200,r:12,y:6,x:8},{t:420,r:20,y:15,x:10,fx:'dust'},{t:480,r:20,y:16,x:10,o:.4},{t:420,o:0},{t:350,o:0}]}
+    },
+    'spitter':{
+      name:'Spitter', stats:'50 hp · spd 2.0 · dmg 12 · range 10', sig:'acid lob',
+      idle:{cls:'sway',spd:'3.0s',sub:'weight shifting, throat working'},
+      hit:{cls:'shiver',sub:'shudder + ember flash'},
+      spawn:{cls:'rise',spd:'2.2s',sub:'rises with a wet dust ring'},
+      walk:{sub:'waddling advance — it would rather stand and shoot',steps:[
+        {t:260,y:-3,r:-1.6},{t:300,y:0,r:.8},{t:260,y:-3,r:1.6},{t:300,y:0,r:-.8}]},
+      attack:{sub:'rears back, snaps forward — acid glob arcs downrange',steps:[
+        {t:430,x:-9,r:-6},{t:150,x:9,r:4,fx:'glob'},{t:260,x:4,r:1},{t:520,x:0,r:0}]},
+      death:{sub:'deflates and tips, acid dust puff',steps:[
+        {t:280},{t:280,r:-8,y:6,s:.97},{t:520,r:-14,y:14,s:.94,fx:'dust'},{t:560,o:.45},{t:480,o:0},{t:380,o:0}]}
+    },
+    'burrower':{
+      name:'Burrower', stats:'80 hp · spd 2.5 · dmg 15 · ignores barricades', sig:'erupt + hotspot slam',
+      idle:{cls:'sway',spd:'2.8s',sub:'restless — the ground is where it wants to be'},
+      hit:{cls:'shiver',sub:'chitin shudder + ember flash'},
+      spawn:{cls:'rise',spd:'2.0s',sub:'signature move: erupts through the floor, dust ring'},
+      walk:{sub:'undulating crawl — rolls through its own length',steps:[
+        {t:220,y:-5,s:.985,r:-1},{t:260,y:0,s:1.01,r:0},{t:220,y:-5,s:.985,r:1},{t:260,y:0,s:1.01,r:0}]},
+      attack:{sub:'rears tall, slams down on the hotspot',steps:[
+        {t:420,y:-16,s:1.04,r:-2},{t:120,y:6,s:.97,r:1,fx:'dust'},{t:140,y:2,fx:'spark'},{t:480,y:0,s:1,r:0}]},
+      death:{sub:'tries to dig out, fails, sinks back',steps:[
+        {t:260},{t:300,y:10,fx:'dust'},{t:520,y:34,o:.7},{t:520,y:70,o:.35},{t:450,y:110,o:0},{t:350,o:0}]}
+    },
+    'bull-behemoth':{
+      name:'Bull Behemoth', stats:'400 hp · spd 1.5 · dmg 40 · mass 4', sig:'gore charge',
+      idle:{cls:'breathe',spd:'4.4s',sub:'slow bellows breathing — a wall with lungs'},
+      hit:{cls:'flinch',sub:'mass 4: a flinch, never a stagger'},
+      spawn:{cls:'rise',spd:'2.8s',sub:'hauls itself up — the dust takes a while to settle'},
+      walk:{sub:'ponderous stomp — dust on every other footfall',steps:[
+        {t:420,y:-5,r:-1.2},{t:460,y:0,r:.6,fx:'dust'},{t:420,y:-5,r:1.2},{t:460,y:0,r:-.6}]},
+      attack:{sub:'drops the horns, charges, plows through',steps:[
+        {t:520,x:-16,y:2,r:-3},{t:160,x:34,r:2,fx:'dust'},{t:140,x:52,r:3,fx:'spark'},{t:260,x:30,r:1},{t:640,x:0,r:0}]},
+      death:{sub:'topples like a building — big dust, slow fade',steps:[
+        {t:400},{t:340,r:-7,y:8},{t:640,r:-15,y:20,fx:'dust'},{t:700,r:-15,y:22,o:.5},{t:600,o:0},{t:500,o:0}]}
+    }
+  };
+  var ORDER=['shambler','ravager','spitter','burrower','bull-behemoth'];
+  var STATES=['idle','walk','attack','hit','death','spawn'];
+  var CLSES=['sway','breathe','twitch','shiver','flinch','rise'];
+
+  function runner(root){
+    var img=root.querySelector('[data-r="img"], .fig img');
+    var fig=root.querySelector('.fig');
+    var spark=root.querySelector('.spark'), glob=root.querySelector('.glob'), dust=root.querySelector('.dust');
+    var timer=null, cur=null;
+    function fx(el,anim){ if(!el)return; el.style.animation='none'; void el.offsetWidth; el.style.animation=anim; }
+    function stop(){ if(timer)clearTimeout(timer); timer=null;
+      CLSES.forEach(function(c){root.classList.remove(c)});
+      fig.style.transform='translateX(-50%)'; fig.style.opacity=1; }
+    function play(mon,name){
+      stop(); cur=mon+'/'+name;
+      var me=cur, s=MON[mon][name];
+      img.src=CARDS+mon+'/canon.png';
+      if(s.cls){ root.style.setProperty('--spd',s.spd||''); root.classList.add(s.cls); return; }
+      var i=0;
+      function step(){
+        if(cur!==me)return;
+        var st=s.steps[i];
+        fig.style.transform='translateX(calc(-50% + '+(st.x||0)+'px)) translateY('+(st.y||0)+'px) rotate('+(st.r||0)+'deg) scale('+(st.s===undefined?1:st.s)+')';
+        fig.style.opacity=(st.o===undefined?1:st.o);
+        if(st.fx==='spark')fx(spark,'sparkk .3s linear');
+        if(st.fx==='glob')fx(glob,'globk .8s cubic-bezier(.3,.1,.7,1)');
+        if(st.fx==='dust')fx(dust,'dustk 1.1s ease-out');
+        i=(i+1)%s.steps.length;
+        timer=setTimeout(step, st.t);
+      }
+      step();
+    }
+    return {play:play,stop:stop};
+  }
+
+  var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var curMon='shambler', curSt='idle', pinned=false;
+
+  // hero
+  var hero=document.getElementById('hero'), heroRun=runner(hero);
+  var label=hero.querySelector('[data-r="label"]'), sub=hero.querySelector('[data-r="sub"]');
+  var stChips=Array.prototype.slice.call(document.querySelectorAll('#chips .chip'));
+  function setHero(){
+    heroRun.play(curMon,curSt);
+    label.textContent=MON[curMon].name+' · '+curSt.charAt(0).toUpperCase()+curSt.slice(1);
+    sub.textContent=MON[curMon][curSt].sub;
+    stChips.forEach(function(c){c.setAttribute('aria-pressed',String(c.dataset.st===curSt))});
+    monChips.forEach(function(c){c.setAttribute('aria-pressed',String(c.dataset.mon===curMon))});
+    rcards.forEach(function(c){c.setAttribute('aria-pressed',String(c.dataset.mon===curMon))});
+  }
+  stChips.forEach(function(c){c.addEventListener('click',function(){pinned=true;curSt=c.dataset.st;setHero()})});
+
+  // monster chips
+  var mc=document.getElementById('monchips'), monChips=[];
+  ORDER.forEach(function(m){
+    var b=document.createElement('button');b.className='chip mon';b.dataset.mon=m;b.textContent=MON[m].name;
+    b.addEventListener('click',function(){pinned=true;curMon=m;setHero();buildGrid()});
+    mc.appendChild(b);monChips.push(b);
+  });
+
+  // roster
+  var ro=document.getElementById('roster'), rcards=[];
+  ORDER.forEach(function(m){
+    var d=document.createElement('button');d.className='rcard';d.dataset.mon=m;
+    d.innerHTML='<img src="'+CARDS+m+'/canon.png" alt="'+MON[m].name+'">'+
+      '<div class="nm">'+MON[m].name+'</div><div class="st">'+MON[m].stats+'</div>'+
+      '<div class="sig">'+MON[m].sig+'</div>';
+    d.addEventListener('click',function(){pinned=true;curMon=m;setHero();buildGrid();
+      document.getElementById('hero').scrollIntoView({behavior:'smooth',block:'center'})});
+    ro.appendChild(d);rcards.push(d);
+  });
+
+  // grid: six states for the selected monster
+  var grid=document.getElementById('grid'), gridRunners=[];
+  function buildGrid(){
+    gridRunners.forEach(function(r){r.stop()});gridRunners=[];
+    grid.innerHTML='';
+    document.getElementById('gridsub').firstChild;
+    STATES.forEach(function(st){
+      var s=MON[curMon][st];
+      var f=document.createElement('figure');f.className='cell';
+      f.innerHTML='<div class="stage"><div class="contact"></div>'+
+        '<div class="fig"><img src="'+CARDS+curMon+'/canon.png" alt=""></div>'+
+        '<div class="spark"><img src="../../vfx/hit-spark_v1_256.png" alt=""></div>'+
+        '<div class="glob"><img src="../../vfx/acid-glob_v1_256.png" alt=""></div>'+
+        '<div class="hitfx"></div><div class="dust"></div></div>'+
+        '<figcaption><div class="name">'+st+'</div><div class="how">'+s.sub+'</div></figcaption>';
+      grid.appendChild(f);
+      if(!reduce){var r=runner(f.querySelector('.stage'));r.play(curMon,st);gridRunners.push(r);}
+    });
+  }
+
+  setHero();buildGrid();
+  if(!reduce){
+    var mi=0,si=0;
+    setInterval(function(){
+      if(pinned)return;
+      si++;
+      if(si>=STATES.length){si=0;mi=(mi+1)%ORDER.length;curMon=ORDER[mi];buildGrid();}
+      curSt=STATES[si];setHero();
+    },4200);
+  }
+})();
+</script>
+</body></html>

@@ -6,6 +6,12 @@ import type { HeroClass } from '../types.js';
 export interface HeroSpec {
   maxHp: number;
   moveSpeed: number;
+  /** Body radius in the sim plane — units collide as circles, buildings are
+   * inflated by this so the card never overlaps a wall (owner physics rule). */
+  radius: number;
+  /** Separation mass: heroes out-mass basic monsters so a swarm can't shove
+   * a standing hero around; the bull behemoth out-masses everyone. */
+  mass: number;
   basic: {
     damage: number;
     range: number;
@@ -53,6 +59,8 @@ export const HEROES: Record<HeroClass, HeroSpec> = {
   gunslinger: {
     maxHp: 100,
     moveSpeed: 5.0,
+    radius: 0.5,
+    mass: 3,
     basic: { damage: 25, range: 12, interval: 0.5, maxTargets: 1 },
     cooldowns: { Q: 8, E: 20 },
     rankMultiplier: 0.25,
@@ -65,6 +73,8 @@ export const HEROES: Record<HeroClass, HeroSpec> = {
   rancher: {
     maxHp: 120,
     moveSpeed: 5.0,
+    radius: 0.5,
+    mass: 3,
     basic: { damage: 12, range: 7, interval: 0.7, maxTargets: 2, pellets: 5 },
     cooldowns: { Q: 8, E: 20 },
     rankMultiplier: 0.25,
@@ -77,6 +87,8 @@ export const HEROES: Record<HeroClass, HeroSpec> = {
   sawbones: {
     maxHp: 200,
     moveSpeed: 4.5,
+    radius: 0.5,
+    mass: 3,
     basic: { damage: 40, range: 2.5, interval: 0.9, maxTargets: 3 },
     cooldowns: { Q: 8, E: 20 },
     rankMultiplier: 0.25,

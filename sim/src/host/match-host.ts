@@ -186,6 +186,9 @@ export class MatchHost {
     }
 
     this.sim.moveMonsters(dt);
+    // Body separation: no creature interpenetrates another (spawn stacks,
+    // knockback landings, packs converging on one target all untangle here).
+    this.sim.resolveUnitCollisions();
     this.tickTraps();
 
     for (const m of st.monsters.values()) {

@@ -872,16 +872,20 @@ export class MatchSim {
   }
 
   /** Building collision (owner directive): characters never enter hotspot
-   * footprints. Axis-separated slide — a blocked diagonal keeps its free
-   * component, so movement hugs walls and rounds corners. A character already
-   * inside a footprint (edge cases: knockback, legacy state) is never trapped:
-   * blocking only applies when the move starts outside. */
-  private slideAgainstBuildings(from: Vec2, to: Vec2): Vec2 {
+   * footprints. Footprints are inflated by the mover's body radius so the
+   * card never overlaps a wall. Axis-separated slide — a blocked diagonal
+   * keeps its free component, so movement hugs walls and rounds corners. A
+   * character already inside a footprint (edge cases: knockback, legacy
+   * state) is never trapped: blocking only applies when the move starts
+   * outside. */
+  private slideAgainstBuildings(from: Vec2, to: Vec2, radius = 0): Vec2 {
+    // strict inequality: resting exactly on the inflated boundary is legal
+    // (a knockback that starts there must still be able to slide along it)
     const inside = (x: number, y: number) =>
       buildingFootprints().some(
         (b) =>
-          Math.abs(x - b.pos[0]) <= b.halfExtents[0] &&
-          Math.abs(y - b.pos[1]) <= b.halfExtents[1],
+          Math.abs(x - b.pos[0]) < b.halfExtents[0] + radius &&
+          Math.abs(y - b.pos[1]) < b.halfExtents[1] + radius,
       );
     if (inside(from[0], from[1]) || !inside(to[0], to[1])) return to;
     if (!inside(to[0], from[1])) return [to[0], from[1]];
@@ -891,18 +895,109 @@ export class MatchSim {
 
   /** Large displacements (dash, knockback) sweep in substeps so they carry to
    * the wall instead of whiffing when the endpoint lands inside a building. */
-  private sweepAgainstBuildings(from: Vec2, to: Vec2, stepLen = 0.5): Vec2 {
+  private sweepAgainstBuildings(from: Vec2, to: Vec2, radius = 0, stepLen = 0.5): Vec2 {
     const dist = distance(from, to);
     const steps = Math.max(1, Math.ceil(dist / stepLen));
     let pos: Vec2 = from;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
-      pos = this.slideAgainstBuildings(pos, [
-        from[0] + (to[0] - from[0]) * t,
-        from[1] + (to[1] - from[1]) * t,
-      ]);
+      pos = this.slideAgainstBuildings(
+        pos,
+        [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t],
+        radius,
+      );
     }
     return pos;
+  }
+
+  /** Every live circle body on the field: heroes + monsters (owner physics
+   * rule: no creature crosses through another creature). Deterministic
+   * order: heroes first, then monsters, both in Map insertion order. */
+  private collisionBodies(): { id: string; pos: Vec2; radius: number; mass: number; set: (p: Vec2) => void }[] {
+    const st = this.state;
+    const bodies: { id: string; pos: Vec2; radius: number; mass: number; set: (p: Vec2) => void }[] = [];
+    for (const h of st.heroes.values()) {
+      if (!h.alive) continue;
+      const spec = HEROES[h.heroClass];
+      bodies.push({ id: h.id, pos: h.pos, radius: spec.radius, mass: spec.mass, set: (p) => (h.pos = p) });
+    }
+    for (const m of st.monsters.values()) {
+      if (!m.alive) continue;
+      const spec = MONSTERS[m.type];
+      bodies.push({ id: m.id, pos: m.pos, radius: spec.radius, mass: spec.mass, set: (p) => (m.pos = p) });
+    }
+    return bodies;
+  }
+
+  /** Unit-vs-unit blocking for commanded movement: a move may not enter
+   * another live body's circle. Same axis-separated slide + never-trapped
+   * escape rule as buildings (an overlapped start moves freely — the
+   * separation pass untangles it). */
+  private slideAgainstUnits(selfId: string, from: Vec2, to: Vec2, radius: number): Vec2 {
+    const others = this.collisionBodies().filter((b) => b.id !== selfId);
+    const overlaps = (x: number, y: number) =>
+      others.some((b) => {
+        const rr = radius + b.radius;
+        const dx = x - b.pos[0];
+        const dy = y - b.pos[1];
+        return dx * dx + dy * dy < rr * rr;
+      });
+    if (overlaps(from[0], from[1]) || !overlaps(to[0], to[1])) return to;
+    if (!overlaps(to[0], from[1])) return [to[0], from[1]];
+    if (!overlaps(from[0], to[1])) return [from[0], to[1]];
+    return [from[0], from[1]];
+  }
+
+  /** Post-move separation pass (host tick): resolve every overlapping pair of
+   * circle bodies by pushing them apart along the center line, weighted by
+   * mass (heavier yields less), then re-clamp everyone out of buildings and
+   * map bounds. Catches what commanded slides can't: spawn stacks, knockback
+   * landings, monsters converging on one target. Deterministic: fixed body
+   * order, two relaxation iterations. */
+  resolveUnitCollisions(): void {
+    const bodies = this.collisionBodies();
+    for (let iter = 0; iter < 4; iter++) {
+      for (let i = 0; i < bodies.length; i++) {
+        for (let j = i + 1; j < bodies.length; j++) {
+          const a = bodies[i]!;
+          const b = bodies[j]!;
+          const rr = a.radius + b.radius;
+          let dx = b.pos[0] - a.pos[0];
+          let dy = b.pos[1] - a.pos[1];
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= rr * rr) continue;
+          let d = Math.sqrt(d2);
+          if (d < 1e-6) {
+            // coincident (e.g. stacked spawn): split on a deterministic axis
+            dx = 1;
+            dy = 0;
+            d = 0;
+          } else {
+            dx /= d;
+            dy /= d;
+          }
+          const overlap = rr - d;
+          const aShare = overlap * (b.mass / (a.mass + b.mass));
+          const bShare = overlap - aShare;
+          a.pos = [a.pos[0] - dx * aShare, a.pos[1] - dy * aShare];
+          b.pos = [b.pos[0] + dx * bShare, b.pos[1] + dy * bShare];
+        }
+      }
+    }
+    // Separation must not shove a body into a wall or off the map.
+    const [hx, hy] = COLONY_MAP.halfExtents;
+    for (const body of bodies) {
+      let [x, y] = body.pos;
+      for (const b of buildingFootprints()) {
+        const px = b.halfExtents[0] + body.radius - Math.abs(x - b.pos[0]);
+        const py = b.halfExtents[1] + body.radius - Math.abs(y - b.pos[1]);
+        if (px <= 0 || py <= 0) continue;
+        // minimal-axis push out of the inflated footprint
+        if (px <= py) x = b.pos[0] + Math.sign(x - b.pos[0] || 1) * (b.halfExtents[0] + body.radius);
+        else y = b.pos[1] + Math.sign(y - b.pos[1] || 1) * (b.halfExtents[1] + body.radius);
+      }
+      body.set([Math.max(-hx, Math.min(hx, x)), Math.max(-hy, Math.min(hy, y))]);
+    }
   }
 
   /** Effective stop/attack distance versus a target (hotspots are buildings). */
@@ -1184,10 +1279,28 @@ export class MatchSim {
       if (d <= stopAt) continue;
       const dir = this.pathOracle.direction(m.pos, targetPos);
       const step = Math.min(m.currentSpeed * dt, d - stopAt);
-      m.pos = this.slideAgainstBuildings(m.pos, [
-        m.pos[0] + dir[0] * step,
-        m.pos[1] + dir[1] * step,
-      ]);
+      const radius = MONSTERS[m.type].radius;
+      let next = this.slideAgainstBuildings(
+        m.pos,
+        [m.pos[0] + dir[0] * step, m.pos[1] + dir[1] * step],
+        radius,
+      );
+      // Monsters may not walk through heroes (monster-vs-monster crowding is
+      // resolved by the separation pass so packs don't jam single-file).
+      const heroBlock = (x: number, y: number) =>
+        [...this.state.heroes.values()].some((h) => {
+          if (!h.alive || h.id === m.targetId) return false;
+          const rr = radius + HEROES[h.heroClass].radius;
+          const dx = x - h.pos[0];
+          const dy = y - h.pos[1];
+          return dx * dx + dy * dy < rr * rr;
+        });
+      if (!heroBlock(m.pos[0], m.pos[1]) && heroBlock(next[0], next[1])) {
+        if (!heroBlock(next[0], m.pos[1])) next = [next[0], m.pos[1]];
+        else if (!heroBlock(m.pos[0], next[1])) next = [m.pos[0], next[1]];
+        else next = m.pos;
+      }
+      m.pos = next;
       moved++;
     }
     return rec.outcome({ moved });
@@ -1200,11 +1313,12 @@ export class MatchSim {
     if (!hero || !hero.alive) return rec.outcome({ moved: false });
     const len = Math.hypot(dir[0], dir[1]);
     if (len === 0) return rec.outcome({ moved: false });
-    const speed = HEROES[hero.heroClass].moveSpeed;
+    const spec = HEROES[hero.heroClass];
     const [hx, hy] = COLONY_MAP.halfExtents;
-    const nx = hero.pos[0] + (dir[0] / len) * speed * dt;
-    const ny = hero.pos[1] + (dir[1] / len) * speed * dt;
-    const slid = this.slideAgainstBuildings(hero.pos, [nx, ny]);
+    const nx = hero.pos[0] + (dir[0] / len) * spec.moveSpeed * dt;
+    const ny = hero.pos[1] + (dir[1] / len) * spec.moveSpeed * dt;
+    let slid = this.slideAgainstBuildings(hero.pos, [nx, ny], spec.radius);
+    slid = this.slideAgainstUnits(heroId, hero.pos, slid, spec.radius);
     hero.pos = [
       Math.max(-hx, Math.min(hx, slid[0])),
       Math.max(-hy, Math.min(hy, slid[1])),
@@ -1352,10 +1466,11 @@ export class MatchSim {
         const uy = dir[1] / len;
         const dash = ability.dashDistance ?? 6;
         const [hx, hy] = COLONY_MAP.halfExtents;
-        const dashed = this.sweepAgainstBuildings(hero.pos, [
-          hero.pos[0] + ux * dash,
-          hero.pos[1] + uy * dash,
-        ]);
+        const dashed = this.sweepAgainstBuildings(
+          hero.pos,
+          [hero.pos[0] + ux * dash, hero.pos[1] + uy * dash],
+          HEROES[hero.heroClass].radius,
+        );
         hero.pos = [
           Math.max(-hx, Math.min(hx, dashed[0])),
           Math.max(-hy, Math.min(hy, dashed[1])),
@@ -1367,7 +1482,11 @@ export class MatchSim {
           if (!m?.alive) continue;
           creditAndDamage(m, dmg);
           if (m.alive) {
-            m.pos = this.sweepAgainstBuildings(m.pos, [m.pos[0] + ux * kb, m.pos[1] + uy * kb]);
+            m.pos = this.sweepAgainstBuildings(
+              m.pos,
+              [m.pos[0] + ux * kb, m.pos[1] + uy * kb],
+              MONSTERS[m.type].radius,
+            );
           }
         }
         break;
