@@ -27,6 +27,12 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       bulwark) + wave-cleared stamp; shelter-presence silhouette emissives (facades + strip);
       breach-mouth_v1 tunnel card composited from committed textures. DONE 2026-08-26.
 
+- [x] **Gunslinger animation keyframes** (owner-directed, 2026-08-26, engine session): 6 pose
+      frames → `art/characters/anim/` (walk-a/b, ready, fire, death-fall, death-slump; raw +
+      isnet-matted `_rgba`), logged in asset-log.csv; recipe = "Animation-pose rung" in
+      `docs/comfy-prompts/02-characters-agent.md`; workflow `character_ipadapter.json` updated
+      (parked VAEEncode img2img rung). Remaining 7 characters queued behind owner review.
+
 ## Queued (Comfy generation — costs credits, run through the existing pipeline contracts)
 - [ ] **Huddled-civilian door cards** (agent needs #2, painted part): 2-3 small civilian-group
       cards per shelter doorway. Suits the characters-pipeline framing; hand to the placeables

@@ -69,3 +69,33 @@ Recipe that finally produced a true back view without ControlNet — **3-stage p
 2. img2img refine at 0.6 WITHOUT IPAdapter (init already carries the palette) → clean back view, hat still baked into pixels.
 3. Masked head inpaint (SolidMask 340px column + FeatherMask 40 + SetLatentNoiseMask, denoise 0.85, "back of a bald head, no headwear" + anti-hat negatives) → bald back view.
 Delivered as art/characters/sawbones-turnaround_v3_back.png + sheet_v3. **Known mismatch: build reads leaner than the canon tank** — pose transplant inherits the donor's silhouette. A faithful back view for bulky silhouettes still needs the LoRA rung (or ControlNet, if Comfy Cloud ever fixes it). 12 draft attempts across pure-prompt seeds/weights all stayed frontal; logged so nobody repeats them.
+
+## Animation-pose rung (2026-08-26, gunslinger set — repeat per character)
+
+Six pose keyframes per character for the binder's animation state machine
+(walk-a/b, ready, fire, death-fall, death-slump), committed under
+`art/characters/anim/`. Prompt-only and donor-image attempts both stayed in the
+standing-cowboy attractor; the ladder that works:
+
+1. **Stride poses** (small delta from canon): txt2img with **delayed IPA**
+   (`start_at 0.25`, linear, w0.85) — pose forms in early denoising, identity
+   locks late. Walk-b = **mirror the legs band of walk-a as a file-op**
+   (precedent: card `_mirror` views); regenerating it restyles the frame even
+   at denoise 0.38 — don't.
+2. **Arm / drastic poses**: **pose-collage img2img transplant** — composite the
+   pose from the character's own matted card pixels (cut+rotate real
+   arm/gun/torso; painted shapes get "corrected" away at keeper steps), then
+   img2img denoise 0.45–0.5, IPA linear w0.85 full-range. Chained variants
+   (fire = ready + gun-arm rotated up) at denoise 0.35 keep frames
+   pose-continuous.
+3. Denoise cliff: ≥0.6 re-poses toward standing; ≤0.35 preserves init nearly
+   verbatim. Draft at 15 steps, keeper at 28 (28 steps erodes *painted* collage
+   elements — another reason to collage from real pixels).
+4. **Matting:** `rembg` u2net cuts off extended limbs/guns; use
+   `isnet-general-use` for pose frames. Soft glows (muzzle flash) don't survive
+   any matting — don't bake them in; effects ship as `art/vfx/` overlay sprites
+   (engine composites additively at the anchor point).
+
+Workflow: `character_ipadapter.json` now carries a parked VAEEncode
+(LoadImage ⑦ → VAEEncode → wire to KSampler.latent for the transplant rung;
+EmptyLatent stays the default wiring).
