@@ -170,6 +170,7 @@ export function makeCardMesh(name: string, scene: Scene, size: number, sub = 48)
 export class ReliefCardMeshes {
   private masters = new Map<string, Mesh>();
   private silhouettes = new Map<string, Mesh>();
+  private rims = new Map<string, Mesh>();
 
   constructor(
     private readonly scene: Scene,
@@ -203,8 +204,15 @@ export class ReliefCardMeshes {
     mat.roughness = 1;
     mat.maxSimultaneousLights = 8; // hero lanterns must win light slots (default 4 drops them)
     mat.backFaceCulling = false;
-    mat.emissiveColor = Color3.Black();
+    // Lantern Treatment (owner fidelity directive): the painting is SELF-LIT —
+    // its baked colors always read, scene lights only add warmth/relief on
+    // top. emissiveColor stays the binder's per-frame dial (floor + hit
+    // flash); without the albedo emissive the all-amber rig multiplies the
+    // art into monotone mud anywhere a lantern doesn't reach.
+    mat.emissiveTexture = albedo;
+    mat.emissiveColor = Color3.Black(); // binder raises the floor per frame
     mesh.material = mat;
+    mesh.applyFog = false; // cavern fog desaturates cards; characters skip it
     try {
       // silhouette-inflation relief: the card becomes a bulged shell
       mesh.applyDisplacementMap(`${base}/${character}/${viewName}_height.png`, 0, height * 0.2);
@@ -250,6 +258,34 @@ export class ReliefCardMeshes {
     mesh.material = mat;
     mesh.setEnabled(false);
     this.silhouettes.set(key, mesh);
+    return mesh;
+  }
+
+  /** Warm rim halo: a slightly inflated unlit copy drawn just behind the
+   * card, so the figure carries a soft lantern-edge that separates it from
+   * dark rock (Lantern Treatment). Normal depth test — unlike the x-ray twin
+   * this only shows where the card itself is visible. */
+  rimMaster(character: string, viewName: string, height: number, alphaCutOff: number, tint: Color3): Mesh | null {
+    const key = `${character}/${viewName}`;
+    const existing = this.rims.get(key);
+    if (existing) return existing;
+    const base = this.master(character, viewName, height, alphaCutOff);
+    if (!base) return null;
+    const mesh = base.clone(`cardrim_master_${key}`); // shares displaced geometry
+    const mat = new StandardMaterial(`cardrim_${key}`, this.scene);
+    mat.opacityTexture = (base.material as PBRMaterial).albedoTexture;
+    mat.transparencyMode = Material.MATERIAL_ALPHABLEND;
+    mat.alpha = 0.4;
+    mat.disableLighting = true;
+    mat.emissiveColor = tint;
+    mat.diffuseColor = Color3.Black();
+    mat.specularColor = Color3.Black();
+    mat.backFaceCulling = false;
+    mat.disableDepthWrite = true;
+    mesh.material = mat;
+    mesh.applyFog = false;
+    mesh.setEnabled(false);
+    this.rims.set(key, mesh);
     return mesh;
   }
 }

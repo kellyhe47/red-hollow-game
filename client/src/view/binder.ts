@@ -63,10 +63,13 @@ interface BoundView {
   cardViewName: string | null;
   cardViews: Map<string, Mesh> | null;
   cardSilhouettes: Map<string, Mesh> | null;
+  cardRims: Map<string, Mesh> | null;
   cardHeightPx: Map<string, number> | null;
   lastPos: [number, number] | null;
   /** Active anim_* view overriding the facing view, or null. */
   animName: string | null;
+  /** Smoothed motion-lean roll (radians) mixed into the tilt hanger. */
+  leanZ: number;
   /** When the death sequence started (sim seconds), null while alive. */
   deathStart: number | null;
   legacyCard: boolean;
@@ -152,6 +155,7 @@ export class MatchViewBinder {
     const viewNames = [...new Set(Object.values(facingMap))];
     const cardViews = new Map<string, Mesh>();
     const cardSilhouettes = new Map<string, Mesh>();
+    const cardRims = new Map<string, Mesh>();
     const cardHeightPx = new Map<string, number>();
     const silTint = Color3.FromHexString(
       HERO_CHARACTERS.has(character) ? PALETTE.lanternAmber : PALETTE.emberRed,
@@ -179,6 +183,18 @@ export class MatchViewBinder {
         sil.isPickable = false;
         this.glow?.addExcludedMesh(sil);
         cardSilhouettes.set(viewName, sil);
+      }
+      const rimMaster = this.reliefs.rimMaster(character, viewName, height, alphaCutOff, silTint);
+      if (rimMaster) {
+        const rim = rimMaster.clone(`cardrimclone_${id}_${viewName}`);
+        rim.parent = tilt;
+        rim.scaling.setAll(1.035);
+        rim.position.y = clone.position.y - 0.02;
+        rim.position.z = 0.05; // just behind the card face
+        rim.setEnabled(false);
+        rim.isPickable = false;
+        this.glow?.addExcludedMesh(rim);
+        cardRims.set(viewName, rim);
       }
     }
 
@@ -217,6 +233,18 @@ export class MatchViewBinder {
           this.glow?.addExcludedMesh(sil);
           cardSilhouettes.set(viewName, sil);
         }
+        const rimMaster = this.reliefs.rimMaster(character, viewName, height, alphaCutOff, silTint);
+        if (rimMaster) {
+          const rim = rimMaster.clone(`cardrimclone_${id}_${viewName}`);
+          rim.parent = tilt;
+          rim.scaling.setAll(k * 1.035);
+          rim.position.y = clone.position.y - 0.02;
+          rim.position.z = 0.05;
+          rim.setEnabled(false);
+          rim.isPickable = false;
+          this.glow?.addExcludedMesh(rim);
+          cardRims.set(viewName, rim);
+        }
       }
     }
 
@@ -238,9 +266,11 @@ export class MatchViewBinder {
       cardViewName: null,
       cardViews,
       cardSilhouettes,
+      cardRims,
       cardHeightPx,
       lastPos: null,
       animName: null,
+      leanZ: 0,
       deathStart: null,
       legacyCard: false,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
@@ -266,6 +296,9 @@ export class MatchViewBinder {
     if (view.cardSilhouettes) {
       for (const [name, mesh] of view.cardSilhouettes) mesh.setEnabled(name === viewName);
     }
+    if (view.cardRims) {
+      for (const [name, mesh] of view.cardRims) mesh.setEnabled(name === viewName);
+    }
     view.main = target;
     view.cardViewName = viewName;
     view.cardSector = sector;
@@ -290,6 +323,9 @@ export class MatchViewBinder {
     if (view.cardSilhouettes) {
       for (const [n, mesh] of view.cardSilhouettes) mesh.setEnabled(n === name);
     }
+    if (view.cardRims) {
+      for (const [n, mesh] of view.cardRims) mesh.setEnabled(n === name);
+    }
     view.main = target;
   }
 
@@ -310,6 +346,9 @@ export class MatchViewBinder {
     for (const mesh of view.cardViews.values()) mesh.visibility = v;
     if (view.cardSilhouettes) {
       for (const mesh of view.cardSilhouettes.values()) mesh.visibility = v;
+    }
+    if (view.cardRims) {
+      for (const mesh of view.cardRims.values()) mesh.visibility = v;
     }
   }
 
@@ -352,8 +391,8 @@ export class MatchViewBinder {
       root, tilt: null, bobWeight: 0,
       main, hpBar: bar, hpFill: fill, flashUntil: 0, baseTint: Color3.White(),
       cardCharacter: null, cardHeight: 0, cardSector: null, cardViewName: null,
-      cardViews: null, cardSilhouettes: null, cardHeightPx: null,
-      lastPos: null, animName: null, deathStart: null, legacyCard: false,
+      cardViews: null, cardSilhouettes: null, cardRims: null, cardHeightPx: null,
+      lastPos: null, animName: null, leanZ: 0, deathStart: null, legacyCard: false,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       propSprite: def.sprite,
       propDamagedSprite: def.damagedSprite ?? null,
@@ -462,8 +501,8 @@ export class MatchViewBinder {
       main, hpBar, hpFill, flashUntil: 0, baseTint,
       cardCharacter: def.kind === 'cardset' ? def.character : null,
       cardHeight: def.kind === 'cardset' ? def.height : 0,
-      cardSector: null, cardViewName: null, cardViews: null, cardSilhouettes: null, cardHeightPx: null,
-      lastPos: null, animName: null, deathStart: null, legacyCard,
+      cardSector: null, cardViewName: null, cardViews: null, cardSilhouettes: null, cardRims: null, cardHeightPx: null,
+      lastPos: null, animName: null, leanZ: 0, deathStart: null, legacyCard,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       propSprite: legacyPropSprite,
       propDamagedSprite: null,
@@ -574,16 +613,37 @@ export class MatchViewBinder {
       // the blob shadow and hp bar stay grounded
       if (view.tilt) {
         const last = view.lastPos;
-        const movingNow =
-          alive && !!last && Math.hypot(pos[0] - last[0], pos[1] - last[1]) > 0.015;
+        const dx = last ? pos[0] - last[0] : 0;
+        const dy = last ? pos[1] - last[1] : 0;
+        const movingNow = alive && !!last && Math.hypot(dx, dy) > 0.015;
         view.bobWeight += ((movingNow ? 1 : 0) - view.bobWeight) * 0.25;
-        if (view.bobWeight > 0.01) {
+        // lean into horizontal motion: the card banks like a body committing
+        // to a direction instead of gliding upright (anti-paper pass)
+        const leanTarget = movingNow ? Math.max(-1, Math.min(1, dx * 6)) * -0.07 : 0;
+        view.leanZ += (leanTarget - view.leanZ) * 0.18;
+        if (view.bobWeight > 0.01 || Math.abs(view.leanZ) > 0.002) {
           const phase = now * Math.PI * 2 * 2.6; // ~2.6 strides/sec
           view.tilt.position.y = Math.abs(Math.sin(phase)) * 0.05 * view.cardHeight * view.bobWeight;
-          view.tilt.rotation.z = Math.sin(phase * 0.5) * 0.05 * view.bobWeight;
+          view.tilt.rotation.z = Math.sin(phase * 0.5) * 0.05 * view.bobWeight + view.leanZ;
+          // stride squash & stretch: plant compresses, apex stretches
+          const squash = Math.sin(phase * 2) * 0.025 * view.bobWeight;
+          view.tilt.scaling.y = 1 + squash;
+          view.tilt.scaling.x = 1 - squash * 0.7;
         } else {
           view.tilt.position.y = 0;
           view.tilt.rotation.z = 0;
+          view.tilt.scaling.y = 1;
+          view.tilt.scaling.x = 1;
+        }
+        // attack stretch: the whole card kicks with the shot (punch offsets
+        // the root; this adds body to it)
+        if (view.punchDur > 0) {
+          const pt = (now - view.punchStart) / view.punchDur;
+          if (pt >= 0 && pt < 1) {
+            const s = Math.sin(Math.PI * pt) * 0.06;
+            view.tilt.scaling.x = 1 + s;
+            view.tilt.scaling.y = 1 - s * 0.5;
+          }
         }
       }
 
@@ -647,11 +707,12 @@ export class MatchViewBinder {
       }
       const mat = view.main.material as StandardMaterial;
       if (view.flashUntil > now) {
-        mat.emissiveColor = new Color3(0.9, 0.85, 0.75);
+        mat.emissiveColor = new Color3(1.4, 1.25, 1.05);
       } else if (view.cardCharacter && !view.legacyCard) {
-        // dim warm floor, not black: a character standing outside every light
-        // pool must still read as a figure (own lantern excludes its card)
-        mat.emissiveColor.set(0.09, 0.065, 0.05);
+        // Lantern Treatment: the card is SELF-LIT (emissiveTexture = its own
+        // painting) — this floor keeps the painted colors reading everywhere;
+        // scene lanterns add warmth and normal-map relief on top.
+        mat.emissiveColor.set(0.62, 0.585, 0.54);
       } else if (mat.diffuseTexture) {
         mat.emissiveColor = new Color3(1.05, 0.98, 0.9);
       }
