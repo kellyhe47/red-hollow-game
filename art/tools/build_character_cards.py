@@ -18,6 +18,8 @@ import glob, json, os, re, sys
 import numpy as np
 from PIL import Image, ImageFilter
 
+from card_relief import load_depth, relief_maps
+
 ROOT = os.path.join(os.path.dirname(__file__), "..", "characters")
 OUT = os.path.join(ROOT, "cards")
 
@@ -67,23 +69,16 @@ def condition(path, out_png, out_normal):
     arr[..., 3] = a
     x0, y0, x1, y1 = bbox(a)
 
-    # --- sprite normal map ---
-    lum = 0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]
-    shape = blurf(a, 25) / 255.0            # silhouette inflation dome
-    detail = (blurf(lum, 1.5) - blurf(lum, 7.0)) / 255.0   # painted band-pass detail
-    h = shape * 0.8 + detail * 0.6
-    dy, dx = np.gradient(h * 255.0)
-    s = 46.0 / max(dx.std(), dy.std(), 1e-6)
-    R = np.clip(127.5 + dx * s, 0, 255)
-    G = np.clip(127.5 - dy * s, 0, 255)
-    B = np.full_like(R, 200.0)
+    # --- relief: displacement + sprite normal map ---
+    # Depth sidecar from build_card_depth.py when present (real per-pixel
+    # depth), silhouette dome otherwise. See card_relief.py.
+    depth = load_depth(out_png.replace(".png", "_depth.png"))
+    hdisp, (R, G, B) = relief_maps(arr, depth)
     nrm = np.stack([R, G, B, a], -1).astype(np.uint8)   # alpha mirrors the card
 
     Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).save(out_png)
     Image.fromarray(nrm).save(out_normal)
-    # displacement/height map: silhouette inflation dome (drives relief-mesh bulge)
-    hdisp = (shape * (a > 0)) * 255.0
-    Image.fromarray(np.clip(hdisp, 0, 255).astype(np.uint8)).save(out_png.replace('.png', '_height.png'))
+    Image.fromarray(hdisp.astype(np.uint8)).save(out_png.replace('.png', '_height.png'))
     return {"feet_y": fy, "bbox": [x0, y0, x1, y1], "px_height": int(y1 - y0 + 1)}
 
 manifest_all = {}

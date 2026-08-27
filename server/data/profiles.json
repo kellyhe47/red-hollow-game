@@ -18,5 +18,15 @@
       "Q": 0,
       "E": 0
     }
+  },
+  "probe": {
+    "accountId": "probe",
+    "lifetimeXp": 0,
+    "level": 1,
+    "skillPoints": 0,
+    "abilities": {
+      "Q": 0,
+      "E": 0
+    }
   }
 }

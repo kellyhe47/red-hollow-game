@@ -15,6 +15,15 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       opposite to the binder's fall->settle timeline (flat 689px played first, kneeling 899px second,
       so he rose off the ground as he died). Republished as `death-fall_v3` / `death-slump_v4`;
       all three heroes now go tall->short like gunslinger. Originals kept.
+- [x] Monster card defects swept (2026-08-27, engine session), same audit as the hero pass:
+      **spitter back** was two paintings (true back + a second front) -> `spitter-card_v3_back.png`
+      keeps the real rear view; **shambler back** was two paintings and NEITHER was a rear view
+      -> `shambler-card_v2_back.png` derived from his own front (mirror + cranium repaint, the
+      sawbones recipe); **shambler death frames** were in the wrong order (699px heap first, 873px
+      sprawl second, so the corpse grew) -> republished as `death-fall_v2` / `death-slump_v4`;
+      **bull-behemoth front** kept its whole backlit orange backdrop (56% opaque vs 32% canon) and
+      rendered as a glowing slab -> re-matted as `bull-behemoth-card_v2_front.png`.
+      Tool: `art/tools/fix_card_defects.py` (renamed from `fix_hero_card_defects.py`).
 - [x] A2 normal/AO for 4 hab/decking textures · A3 `saloon-planking_v2` · facade `_emissive` masks
 - [x] Card-conditioning pipeline → `art/characters/cards/` (feet manifest, sprite normals, 8-way)
 
@@ -71,6 +80,16 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       frames pose-continuous.
 
 ## Queued (Comfy generation — costs credits, run through the existing pipeline contracts)
+- [ ] **Spitter + burrower animation keyframes** — the last two characters without an anim set.
+      Both fall back to their facing cards, so they pop out of existence on death instead of
+      playing fall->slump while the other six animate. Same 6-state engine contract.
+- [ ] **Bull-behemoth threequarter re-matte** — the delivered card keeps its backlit orange
+      backdrop (51% of the canvas opaque vs 32% for its own canon) and renders as a glowing slab
+      at SE/E/W/SW. Unlike the front, the body is lit from behind THROUGH the silhouette, so no
+      luminance cut separates it — needs a real matte (BiRefNet/isnet) on
+      `bull-behemoth-card_v1_threequarter.png`, delivered as `_v2_threequarter`.
+- [ ] **Real painted rear views** for the two backs derived from front paintings
+      (`sawbones-card_v4_back`, `shambler-card_v2_back`) — see the sawbones entry below.
 - [ ] **Sawbones rear view (painted)** — the only hero without a real back painting. `sawbones-card_v3_back`
       was a gunslinger-duster back with a bald head inpainted on (see asset-log), so in engine he turned
       into a different character at N/NE/NW. Interim fix shipped 2026-08-27 by the engine session:

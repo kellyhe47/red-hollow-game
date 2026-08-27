@@ -15,8 +15,11 @@ export interface SimConfig {
   heroRegenPerSecond: number;
   heroRegenDelaySeconds: number;
   maxAbilityRank: number;
-  /** Level L requires cumulative XP 100*L*(L-1)/2 (DEC-013). */
-  levelCurveCoefficient: number;
+  /** Level 2 costs this much XP; every later level costs this plus the ramp
+   * (DEC-013, revised 2026-08-27 — see xpThresholdForLevel). */
+  levelCurveBaseXp: number;
+  /** Each level after 2 costs this much more than the one before it. */
+  levelCurveRampXp: number;
   partyNameMaxLength: number;
   defeatNameTimeoutSeconds: number;
 }
@@ -34,19 +37,37 @@ export const DEFAULT_CONFIG: SimConfig = {
   heroRegenPerSecond: 2,
   heroRegenDelaySeconds: 5,
   maxAbilityRank: 3,
-  levelCurveCoefficient: 100,
+  levelCurveBaseXp: 125,
+  levelCurveRampXp: 25,
   partyNameMaxLength: 24,
   defeatNameTimeoutSeconds: 20,
 };
 
-/** Cumulative lifetime XP required to be level L (DEC-013). */
-export function xpThresholdForLevel(level: number, coefficient = 100): number {
-  return (coefficient * level * (level - 1)) / 2;
+/**
+ * Cumulative lifetime XP required to be level L (DEC-013).
+ *
+ * `base*(L-1) + ramp*(L-1)*(L-2)/2` — level 2 costs `base`, and each level
+ * after that costs `ramp` more than the previous one. At the shipped 125/25
+ * that is 125/150/175/200/225… per level, which against the bounty table
+ * (a wave-1-3 monster pays 10-20 XP) is a level roughly every 13-15 kills all
+ * the way up, instead of the old pure quadratic's 10 kills then 20 then 30.
+ */
+export function xpThresholdForLevel(
+  level: number,
+  base = DEFAULT_CONFIG.levelCurveBaseXp,
+  ramp = DEFAULT_CONFIG.levelCurveRampXp,
+): number {
+  const n = level - 1;
+  return base * n + (ramp * n * (n - 1)) / 2;
 }
 
 /** The level a given lifetime XP total corresponds to. */
-export function levelForXp(xp: number, coefficient = 100): number {
+export function levelForXp(
+  xp: number,
+  base = DEFAULT_CONFIG.levelCurveBaseXp,
+  ramp = DEFAULT_CONFIG.levelCurveRampXp,
+): number {
   let level = 1;
-  while (xpThresholdForLevel(level + 1, coefficient) <= xp) level += 1;
+  while (xpThresholdForLevel(level + 1, base, ramp) <= xp) level += 1;
   return level;
 }

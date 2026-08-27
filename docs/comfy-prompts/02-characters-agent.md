@@ -381,3 +381,22 @@ notes still holds; these are the deltas.
   batch to pick a frame — render the job's images into a full-screen overlay div
   in the page (`/view?...` as `<img>`) and screenshot it, then download only the
   frame you chose, one per JS call.
+
+**The same audit found three more on the monsters (2026-08-27).** Run it on every character
+before calling a set done, not just the one you generated:
+
+| check | command | fails when |
+|---|---|---|
+| back panel holds one figure | count alpha column runs (>5000px each) on `<char>-card_v*_back.png` | rancher, shambler, spitter shipped two paintings per panel |
+| back panel IS a back | eyeball it next to `canon.png` | shambler's two were a profile + a front; sawbones' was another character |
+| death frames tall->short | silhouette height of `anim_death_fall` vs `anim_death_slump` | sawbones 689->899, shambler 699->873 |
+| matte kept no backdrop | opaque-pixel % of each view vs that character's own `canon` | bull-behemoth front 56% / threequarter 51% vs canon 32% — the whole backlit orange wash was matted in |
+
+The opaque-% check is the cheapest of the four and catches matte failures no eyeball pass on a
+dark background will: a backlit character reads fine on the contact sheet and renders as a
+glowing slab in engine. A view more than ~45% above its own canon is a failed matte.
+
+`art/tools/fix_card_defects.py` holds the repairs (single-figure crops, rear-skull derivations,
+death-order republishes, the behemoth re-matte) and is re-runnable — it only writes
+higher-versioned source files, so `build_character_cards.py` / `build_anim_frames.py` pick them
+up and the originals stay untouched.

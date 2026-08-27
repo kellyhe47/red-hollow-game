@@ -215,9 +215,10 @@ export class GameShell {
     const edges = this.input.consumeEdges();
     if (edges.esc) {
       if (this.selectedShopItem) this.selectedShopItem = null;
+      else if (this.ui.levelupOpen) this.ui.toggleLevelup(false);
       else this.ui.toggleEsc();
     }
-    if (edges.l) this.ui.toggleLevelup();
+    if (edges.n) this.ui.toggleLevelup();
 
     if (hero) {
       const cursor = this.input.cursorGround;

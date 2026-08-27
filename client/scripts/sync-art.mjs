@@ -211,7 +211,9 @@ if (fs.existsSync(CARDS_SRC)) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const sp = path.join(dir, e.name);
       if (e.isDirectory()) walk(sp);
-      else {
+      else if (!e.name.endsWith('_depth.png')) {
+        // _depth.png sidecars are a BUILD input (build_card_depth.py -> the
+        // card builders' relief maths); the engine never loads them.
         const rel = path.relative(SRC, sp);
         const dp = path.join(DEST, rel);
         fs.mkdirSync(path.dirname(dp), { recursive: true });

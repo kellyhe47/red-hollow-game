@@ -37,13 +37,13 @@
     "front": {
       "feet_y": 980,
       "bbox": [
-        138,
-        27,
-        1023,
+        137,
+        31,
+        939,
         982
       ],
-      "px_height": 956,
-      "source": "characters/bull-behemoth-card_v1_front.png"
+      "px_height": 952,
+      "source": "characters/bull-behemoth-card_v2_front.png"
     },
     "threequarter": {
       "feet_y": 948,
@@ -1179,7 +1179,7 @@
         1023
       ],
       "px_height": 991,
-      "source": "characters/shambler-card_v2_back.png"
+      "source": "characters/shambler-card_v3_back.png"
     },
     "back_mirror": {
       "feet_y": 1023,
@@ -1190,7 +1190,7 @@
         1023
       ],
       "px_height": 991,
-      "source": "characters/shambler-card_v2_back.png",
+      "source": "characters/shambler-card_v3_back.png",
       "mirrored_from": "back"
     },
     "canon": {
@@ -1213,7 +1213,7 @@
         1023
       ],
       "px_height": 991,
-      "source": "characters/shambler-card_v1_front.png"
+      "source": "characters/shambler-card_v2_front.png"
     },
     "threequarter": {
       "feet_y": 970,
@@ -1389,26 +1389,26 @@
   },
   "spitter": {
     "back": {
-      "feet_y": 931,
+      "feet_y": 881,
       "bbox": [
-        54,
-        53,
-        868,
-        934
+        351,
+        160,
+        673,
+        883
       ],
-      "px_height": 882,
-      "source": "characters/spitter-card_v2_back.png"
+      "px_height": 724,
+      "source": "characters/spitter-card_v3_back.png"
     },
     "back_mirror": {
-      "feet_y": 931,
+      "feet_y": 881,
       "bbox": [
-        155,
-        53,
-        969,
-        934
+        350,
+        160,
+        672,
+        883
       ],
-      "px_height": 882,
-      "source": "characters/spitter-card_v2_back.png",
+      "px_height": 724,
+      "source": "characters/spitter-card_v3_back.png",
       "mirrored_from": "back"
     },
     "canon": {

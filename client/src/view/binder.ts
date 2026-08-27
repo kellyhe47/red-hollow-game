@@ -61,6 +61,11 @@ const READY_HOLD_S = 0.55;   // gun stays drawn this long after the last shot
 const STRIDE_HZ = 2.6;       // walk A/B alternation, matches the motion bob
 
 interface BoundView {
+  /** Resolver key this view was built from ('hero/rancher', 'monster/spitter').
+   * Entity ids are stable across a class change — the solo hero keeps id 'p1'
+   * when the player picks a different class in the lobby — so the key, not the
+   * id, decides whether the built visual is still the right one. */
+  visualKey: string;
   root: TransformNode;
   /** Card hanger under root: motion bob/sway animates here so the blob
    * shadow and hp bar (parented to root) stay put. */
@@ -159,7 +164,7 @@ export class MatchViewBinder {
 
   /** Owner relief-card contract: subdivided displaced shells per view, cloned
    * from shared masters; feet on the ground, soft back-tilt, camera-faced. */
-  private buildCardSetView(id: string, character: string, height: number, alphaCutOff: number): BoundView {
+  private buildCardSetView(id: string, key: string, character: string, height: number, alphaCutOff: number): BoundView {
     const root = new TransformNode(`view_${id}`, this.scene);
     const tilt = new TransformNode(`tilt_${id}`, this.scene);
     tilt.parent = root;
@@ -248,6 +253,7 @@ export class MatchViewBinder {
     const { bar, fill } = this.addHpBar(root, id, height * Math.cos(this.cameraPitch * 0.7) + 0.45);
 
     const view: BoundView = {
+      visualKey: key,
       root,
       tilt,
       bobWeight: 0,
@@ -341,6 +347,7 @@ export class MatchViewBinder {
   /** Placeable standee: feet-pivoted, back-tilted, lit + normal-mapped. */
   private buildPropCardView(
     id: string,
+    key: string,
     def: Extract<VisualDef, { kind: 'propcard' }>,
     withHpBar: boolean,
   ): BoundView {
@@ -367,6 +374,7 @@ export class MatchViewBinder {
     }
 
     return {
+      visualKey: key,
       root, tilt: null, bobWeight: 0,
       main, hpBar: bar, hpFill: fill, flashUntil: 0, baseTint: Color3.White(),
       cardCharacter: null, cardHeight: 0, cardSector: null, cardViewName: null,
@@ -394,13 +402,13 @@ export class MatchViewBinder {
     let def = this.resolver.resolve(key) as VisualDef;
 
     if (def.kind === 'cardset' && this.library.has(def.character)) {
-      return this.buildCardSetView(id, def.character, def.height, def.alphaCutOff ?? CARD_ALPHA_CUTOFF);
+      return this.buildCardSetView(id, key, def.character, def.height, def.alphaCutOff ?? CARD_ALPHA_CUTOFF);
     }
 
     let legacyPropSprite: string | null = null;
     if (def.kind === 'propcard') {
       if (this.props.has(def.sprite)) {
-        return this.buildPropCardView(id, def, withHpBar);
+        return this.buildPropCardView(id, key, def, withHpBar);
       }
       legacyPropSprite = def.sprite; // upgrade to the standee once the manifest loads
       def = def.fallback;
@@ -475,6 +483,7 @@ export class MatchViewBinder {
     }
 
     return {
+      visualKey: key,
       root, tilt: null, bobWeight: 0,
       main, hpBar, hpFill, flashUntil: 0, baseTint,
       cardCharacter: def.kind === 'cardset' ? def.character : null,
@@ -557,6 +566,15 @@ export class MatchViewBinder {
     ) => {
       seen.add(id);
       let view = this.views.get(id);
+      // Entity ids outlive the visual they were built from: the solo hero keeps
+      // id 'p1' across a class change, and a rematch reuses the same ids. Rebuild
+      // whenever the resolver key moved, or every hero renders as whichever class
+      // happened to be selected when the view was first built.
+      if (view && view.visualKey !== key) {
+        this.releaseView(view);
+        this.views.delete(id);   // the hero lantern re-parents itself below
+        view = undefined;
+      }
       if (!view) {
         view = this.buildView(id, key, withHpBar);
         this.views.set(id, view);

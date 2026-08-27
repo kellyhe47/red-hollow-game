@@ -1,5 +1,26 @@
 # Balance probe findings — shipped numbers, 2026-08-26 (updated after ticket 029)
 
+> **Class-identity restat (2026-08-27, owner directive):** Gunslinger 100→120 HP / 25→30 dmg,
+> Rancher 120→130 HP / 12→6 per pellet (60→30 per shot) / move 5.0→4.5,
+> Sawbones 200→220 HP / 40→45 dmg. Levelling curve also revised (DEC-013): a level every
+> ~13-15 kills at every level instead of 10-then-20-then-30, which the probe does not measure —
+> its bots never spend skill points beyond the rank-1 kit they start with.
+> Re-measured:
+>
+> | policy | outcome | wave reached |
+> |---|---|---|
+> | solo, basics only, no purchases | defeat | 4 |
+> | solo, full kit, nearest-monster aim | defeat | 5 |
+> | solo, full kit + THREAT-priority aim | defeat | 3 |
+> | two players, full kit | defeat | 3 |
+>
+> **Read the duo row as bot noise, not balance.** A damage sweep holding everything else fixed
+> gives duo wave 10 at gunslinger dmg 25–29 and wave 3 at 30–35: a discrete cliff exactly at the
+> point a basic two-shots a 60 HP Shambler instead of three-shotting it. The scripted bots walk
+> straight at their current threat-ranked target and never retreat, so a faster kill reshuffles the
+> whole chase order and can drag both bots off the shelters together. Gunslinger *HP* perturbation
+> (129/130/131/132) moves nothing. Human playtest remains the arbiter of these numbers.
+
 > **TypeScript port re-measurement (2026-08-26, `probe.ts` — run `npx tsx tools/balance-probe/probe.ts`):**
 > the web sim reproduces the C# table's *ordering* (threat-priority aim is the skill lever;
 > the duo is the comfortable way to play) after two config changes the port surfaced:

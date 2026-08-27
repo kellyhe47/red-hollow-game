@@ -97,6 +97,7 @@ export class UIController {
   private ghostNote!: HTMLElement;
   private interstitialBanner!: HTMLElement;
   private waveBanner!: HTMLElement;
+  private spPrompt!: HTMLElement;
   private waveBannerUntil = 0;
   // defeat
   private defeatPanel!: HTMLElement;
@@ -113,6 +114,8 @@ export class UIController {
   private boardReturn: ScreenId = 'title';
 
   levelupOpen = false;
+  private ownSkillPoints = 0;
+  private ownAbilities: { Q: number; E: number } = { Q: 0, E: 0 };
   escOpen = false;
 
   constructor(
@@ -468,10 +471,6 @@ export class UIController {
     this.deathOverlay.innerHTML = `<div class="big">You went down</div><div class="sub"></div>`;
     s.appendChild(this.deathOverlay);
 
-    this.levelupOverlay = el('div', 'levelup-overlay overlay');
-    this.levelupOverlay.style.display = 'none';
-    s.appendChild(this.levelupOverlay);
-
     this.waveBanner = el('div', 'center-banner');
     this.waveBanner.style.display = 'none';
     s.appendChild(this.waveBanner);
@@ -500,6 +499,18 @@ export class UIController {
     this.escMenu.appendChild(escPanel);
     this.root.appendChild(this.escMenu); // overlays any in-match screen (R-55)
 
+    this.spPrompt = el('div', 'sp-prompt overlay');
+    this.spPrompt.style.display = 'none';
+    this.spPrompt.addEventListener('click', () => this.toggleLevelup(true));
+    this.root.appendChild(this.spPrompt);
+
+    // The picker overlays any in-match screen too: a point banked mid-wave is
+    // usually spent in the planning phase that follows, where the combat
+    // screen — and anything parented to it — is hidden.
+    this.levelupOverlay = el('div', 'levelup-overlay overlay');
+    this.levelupOverlay.style.display = 'none';
+    this.root.appendChild(this.levelupOverlay);
+
     this.screens.set('combat', s);
     this.root.appendChild(s);
   }
@@ -510,8 +521,15 @@ export class UIController {
   }
 
   toggleLevelup(open?: boolean): void {
-    this.levelupOpen = open ?? !this.levelupOpen;
+    const next = open ?? !this.levelupOpen;
+    if (next && this.ownSkillPoints === 0) {
+      // Opening an empty picker reads as a dead key — say why instead.
+      this.toast('No skill points to spend — level up first', 'info');
+      return;
+    }
+    this.levelupOpen = next;
     this.levelupOverlay.style.display = this.levelupOpen ? '' : 'none';
+    if (this.levelupOpen) this.renderLevelupCards(this.ownAbilities);
   }
 
   private updateCombat(frame: UIFrame): void {
@@ -569,17 +587,30 @@ export class UIController {
       this.deathOverlay.style.display = 'none';
     }
 
-    // level-up picker
-    if (this.levelupOpen) {
-      if (profile.skillPoints === 0) this.toggleLevelup(false);
-      else this.renderLevelupCards(profile.abilities);
-    }
-
     // wave banner fade
     if (this.waveBannerUntil > 0 && frame.now > this.waveBannerUntil) {
       this.waveBanner.style.display = 'none';
       this.waveBannerUntil = 0;
     }
+  }
+
+  /** Ability display name for the player's own hero, e.g. 'Fan the Hammer'. */
+  private abilityLabel(frame: UIFrame, slot: 'Q' | 'E'): string {
+    const hero = frame.snapshot.heroes.find((h) => h.id === frame.ownPlayerId);
+    if (!hero) return slot;
+    const raw = HEROES[hero.heroClass].abilities[slot].name;
+    return raw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  /** Level-up shout: the centre banner every wave start uses, so an earned
+   * skill point is as loud as a wave. Names the key — the picker is otherwise
+   * undiscoverable. */
+  private showSkillPointBanner(now: number, level: number): void {
+    this.waveBanner.style.display = '';
+    this.waveBanner.innerHTML =
+      `<div class="big">Level ${level}</div>` +
+      `<div class="sub">skill point earned — press <b class="keyhint">N</b> to spend it</div>`;
+    this.waveBannerUntil = now + 3.0;
   }
 
   private renderLevelupCards(abilities: { Q: number; E: number }): void {
@@ -768,7 +799,20 @@ export class UIController {
           break;
         case 'level_up':
           if (ev['hero_id'] === frame.ownPlayerId) {
-            this.toast(`Level ${ev['new_level']} — skill point earned (L to spend)`, 'info');
+            this.toast(`Level ${ev['new_level']} — skill point earned · press N`, 'info');
+            this.showSkillPointBanner(frame.now, ev['new_level'] as number);
+          }
+          break;
+        case 'ability_unlocked':
+          if (ev['hero_id'] === frame.ownPlayerId) {
+            const slot = ev['ability'] as 'Q' | 'E';
+            this.toast(`${this.abilityLabel(frame, slot)} unlocked — press ${slot}`, 'info');
+          }
+          break;
+        case 'ability_ranked_up':
+          if (ev['hero_id'] === frame.ownPlayerId) {
+            const slot = ev['ability'] as 'Q' | 'E';
+            this.toast(`${this.abilityLabel(frame, slot)} — rank ${ev['rank']} (+25%)`, 'info');
           }
           break;
         case 'player_disconnected': {
@@ -803,6 +847,35 @@ export class UIController {
       if (this.current !== 'defeat') this.show('defeat');
       this.renderDefeat(frame, isHost);
     }
+
+    this.syncLevelup(frame);
+  }
+
+  /** Keep the picker honest in every phase: track the player's own points so
+   * N can answer instantly, re-render the cards while it is open, and close it
+   * when the points run out or the match ends. */
+  private syncLevelup(frame: UIFrame): void {
+    const snap = frame.snapshot;
+    const player = snap.players.find((p) => p.id === frame.ownPlayerId);
+    const profile = snap.profiles.find((pr) => pr.accountId === player?.accountId);
+    const phase = snap.phase;
+    const inMatch = phase === 'planning' || phase === 'combat';
+    this.ownSkillPoints = inMatch ? (profile?.skillPoints ?? 0) : 0;
+    if (profile) this.ownAbilities = profile.abilities;
+
+    const showPrompt = this.ownSkillPoints > 0 && !this.levelupOpen;
+    this.spPrompt.style.display = showPrompt ? '' : 'none';
+    if (showPrompt) {
+      const n = this.ownSkillPoints;
+      this.spPrompt.innerHTML =
+        `${n} skill point${n > 1 ? 's' : ''} — press <b class="keyhint">N</b>`;
+    }
+    if (!this.levelupOpen) return;
+    if (this.ownSkillPoints === 0) {
+      this.toggleLevelup(false);
+      return;
+    }
+    this.renderLevelupCards(this.ownAbilities);
   }
 
   resetToTitle(): void {

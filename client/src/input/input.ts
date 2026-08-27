@@ -1,5 +1,6 @@
 // R-30 controls: WASD move (W is movement only), hero faces the mouse cursor,
-// SPACE basic attack, Q/E abilities. Mouse buttons stay free for UI — during
+// SPACE basic attack, Q/E abilities, N opens the skill picker. Mouse buttons stay
+// free for UI — during
 // planning, left-click IS UI (ghost placement, T-24).
 
 import '@babylonjs/core/Culling/ray'; // side-effect: enables scene.createPickingRay
@@ -14,7 +15,7 @@ export class InputController {
   cursorGround: [number, number] = [0, 0];
   private qEdge = false;
   private eEdge = false;
-  private lEdge = false;
+  private nEdge = false;
   private escEdge = false;
   private clickEdge: [number, number] | null = null;
 
@@ -32,7 +33,7 @@ export class InputController {
       this.keys.add(k);
       if (k === 'q') this.qEdge = true;
       if (k === 'e') this.eEdge = true;
-      if (k === 'l') this.lEdge = true;
+      if (k === 'n') this.nEdge = true;
       if (k === 'escape') this.escEdge = true;
       if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
     });
@@ -77,9 +78,9 @@ export class InputController {
   }
 
   /** Edge-triggered ability/menu presses; consumed once per frame. */
-  consumeEdges(): { q: boolean; e: boolean; l: boolean; esc: boolean; click: [number, number] | null } {
-    const out = { q: this.qEdge, e: this.eEdge, l: this.lEdge, esc: this.escEdge, click: this.clickEdge };
-    this.qEdge = this.eEdge = this.lEdge = this.escEdge = false;
+  consumeEdges(): { q: boolean; e: boolean; n: boolean; esc: boolean; click: [number, number] | null } {
+    const out = { q: this.qEdge, e: this.eEdge, n: this.nEdge, esc: this.escEdge, click: this.clickEdge };
+    this.qEdge = this.eEdge = this.nEdge = this.escEdge = false;
     this.clickEdge = null;
     return out;
   }

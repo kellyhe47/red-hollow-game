@@ -186,9 +186,19 @@ check("G-022", "scrip_after", st["team"]["scrip"] + refund == r["scrip_after"])
 check("G-022", "sell only in planning", st["match"]["phase"] == "planning")
 
 # --- XP/leveling G-023/G-024 ---
+# DEC-013 (revised 2026-08-27): level 2 costs BASE, each later level costs
+# RAMP more than the one before it — a level roughly every ~15 kills.
+XP_BASE, XP_RAMP = 125, 25
+
+
+def xp_floor(level):
+    n = level - 1
+    return XP_BASE * n + XP_RAMP * n * (n - 1) // 2
+
+
 def level_for(xp):
     L = 1
-    while xp >= 100 * (L + 1) * L // 2:
+    while xp >= xp_floor(L + 1):
         L += 1
     return L
 
@@ -201,8 +211,8 @@ for fid in ["G-023", "G-024"]:
     new_level = level_for(total)
     leveled = new_level > prof["level"]
     points = prof["skill_points"] + (new_level - prof["level"])
-    floor_xp = 100 * new_level * (new_level - 1) // 2
-    next_req = 100 * new_level
+    floor_xp = xp_floor(new_level)
+    next_req = xp_floor(new_level + 1) - floor_xp
     r = fx["expect"]["exact"]["result"]
     check(fid, "lifetime_xp", total == r["lifetime_xp"])
     check(fid, "level", new_level == r["level"])

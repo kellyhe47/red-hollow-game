@@ -4,10 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
-import { buildEnvironment } from '../src/scene/environment.js';
+import { buildEnvironment, breachMouth } from '../src/scene/environment.js';
 import { ArtResolver, ChainResolver, PlaceholderResolver } from '../src/art/resolver.js';
 import { MatchViewBinder } from '../src/view/binder.js';
-import { MatchSim, MatchHost, snapshotMatchState } from '@red-hollow/sim';
+import { MatchSim, MatchHost, snapshotMatchState, COLONY_MAP } from '@red-hollow/sim';
 
 describe('environment (NullEngine)', () => {
   it('builds the Lantern Deep scene: tilted camera, 4 tunnel markers, 3 shelters, fog + glow', () => {
@@ -23,6 +23,31 @@ describe('environment (NullEngine)', () => {
     expect(scene.fogMode).toBe(Scene.FOGMODE_EXP2);
     expect(scene.lights.length).toBeGreaterThan(4); // ambient + hotspot + lantern posts
     scene.render(); // must not throw headless
+    engine.dispose();
+  });
+});
+
+describe('breach mouths (owner 2026-08-26)', () => {
+  it('every tunnel is an archway in bare cavern wall — no housing behind it', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    buildEnvironment(scene);
+    for (const tunnel of COLONY_MAP.entryTunnels) {
+      // the rim skyline and the playfield clutter homes stay well clear
+      for (const m of scene.meshes) {
+        if (!/^(bg_|home_)/.test(m.name)) continue;
+        const d = Math.hypot(m.position.x - tunnel.pos[0], m.position.z - tunnel.pos[1]);
+        expect(d, `${m.name} sits on top of ${tunnel.id}`).toBeGreaterThan(19);
+      }
+      // the wall is seated past the movement clamp: no walking into rock
+      const mouth = breachMouth(tunnel.pos);
+      expect(Math.max(Math.abs(mouth.x), Math.abs(mouth.z))).toBeGreaterThanOrEqual(
+        Math.min(...COLONY_MAP.halfExtents),
+      );
+      // and the mouth itself is a black throat, not a lit hole in a box
+      const throat = scene.getMeshByName(`tunnel_${tunnel.id}_throat`);
+      expect(throat, `${tunnel.id} throat`).toBeTruthy();
+    }
     engine.dispose();
   });
 });
@@ -64,6 +89,34 @@ describe('resolver seam', () => {
     host.step(0.1);
     binder.sync(snapshotMatchState(sim.state), 0.1);
     scene.render();
+    engine.dispose();
+  });
+
+  it('a hero that changes class rebuilds its view — ids outlive the visual', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const binder = new MatchViewBinder(scene, new ChainResolver([new ArtResolver(), new PlaceholderResolver()]));
+    const sim = new MatchSim();
+    const host = new MatchHost(sim);
+    host.setupMatch([{ playerId: 'p1', callsign: 'tex', accountId: 'tex', heroClass: 'gunslinger' }]);
+    host.startMatch();
+
+    const keyOf = (): string => {
+      const view = (binder as unknown as { views: Map<string, { visualKey: string }> }).views.get('p1');
+      return view!.visualKey;
+    };
+    binder.sync(snapshotMatchState(sim.state), 0);
+    expect(keyOf()).toBe('hero/gunslinger');
+
+    // the lobby lets the player switch class while the entity id stays 'p1';
+    // without a rebuild every class rendered as whichever was built first
+    sim.state.heroes.get('p1')!.heroClass = 'sawbones';
+    binder.sync(snapshotMatchState(sim.state), 0.1);
+    expect(keyOf()).toBe('hero/sawbones');
+
+    sim.state.heroes.get('p1')!.heroClass = 'rancher';
+    binder.sync(snapshotMatchState(sim.state), 0.2);
+    expect(keyOf()).toBe('hero/rancher');
     engine.dispose();
   });
 });

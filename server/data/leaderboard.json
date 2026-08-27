@@ -6,5 +6,12 @@
       "tex"
     ],
     "wave_reached": 1
+  },
+  {
+    "name": "probe",
+    "members": [
+      "probe"
+    ],
+    "wave_reached": 1
   }
 ]

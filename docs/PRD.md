@@ -86,14 +86,14 @@ Combat feel is modeled on League of Legends (`[decided]` DEC-016): cooldown-gate
 
 ## 7. Heroes & combat
 
-- **R-30** `[decided]` DEC-016/DEC-017 — LoL-modeled combat; controls: **WASD move (W is movement only), hero faces mouse cursor, SPACE = basic attack toward cursor, Q and E = abilities**. Mouse buttons stay free for UI. LoL contributes kit structure, cooldowns, and skillshots — not click-to-move. **Gameplay is planar**: sim space is a flat 2D ground plane (fixture positions are `[x, y]`), and all movement, targeting, ranges, and pathing resolve in that plane; building height, stacked blocks, and the cavern dome are presentation-only (DEC-026) — no jumping, elevation, or multi-level paths.
+- **R-30** `[decided]` DEC-016/DEC-017 — LoL-modeled combat; controls: **WASD move (W is movement only), hero faces mouse cursor, SPACE = basic attack toward cursor, Q and E = abilities, N = open the skill picker**. Mouse buttons stay free for UI. LoL contributes kit structure, cooldowns, and skillshots — not click-to-move. **Gameplay is planar**: sim space is a flat 2D ground plane (fixture positions are `[x, y]`), and all movement, targeting, ranges, and pathing resolve in that plane; building height, stacked blocks, and the cavern dome are presentation-only (DEC-026) — no jumping, elevation, or multi-level paths.
 - **R-31** `[decided]` DEC-001/DEC-008/DEC-009 — Three classes, duplicates allowed in a lobby:
 
 | Class | HP | Basic (SPACE) | Q | E | Passive |
 |---|---|---|---|---|---|
-| Gunslinger | 100 | long-range shot, 25 dmg | Fan the Hammer: 6-shot burst | Deadeye: piercing line skillshot | every 4th basic crits ×2 |
-| Rancher | 120 | cone shotgun, 12×5 pellets | Lasso: 50% slow, 3.0s (G-018/G-019) | Stampede: dash + knockback | basics hit up to 2 targets |
-| Sawbones | 200 | melee cleave, 40 dmg | Whirl: AoE spin | Bulwark: 60% DR for 2s | **flat 30% damage reduction** (G-020) |
+| Gunslinger | 120 | long-range shot, 30 dmg | Fan the Hammer: 6-shot burst | Deadeye: piercing line skillshot | every 4th basic crits ×2 |
+| Rancher | 130 | cone shotgun, 6×5 pellets | Lasso: 50% slow, 3.0s (G-018/G-019) | Stampede: dash + knockback | basics hit up to 2 targets |
+| Sawbones | 220 | melee cleave, 45 dmg | Whirl: AoE spin | Bulwark: 60% DR for 2s | **flat 30% damage reduction** (G-020) |
 
   Kit numbers beyond fixture-locked values are `[decided]`, config-tunable. Q/E are locked until unlocked with skill points (R-42); at match start each hero applies the **saved ability allocations from the player's account profile** (R-43), so veteran accounts begin with previously unlocked abilities and fresh accounts begin basic-attack-only.
 - **R-32** `[decided]` Ability cooldowns: Q 8s, E 20s (per class tuning allowed). Rank-ups (max 3) improve numbers ~+25%/rank.
@@ -105,7 +105,7 @@ Combat feel is modeled on League of Legends (`[decided]` DEC-016): cooldown-gate
 ## 8. XP, leveling, accounts
 
 - **R-40** `[decided]` DEC-012 — Kills grant **XP equal to the monster's bounty to the killing player only**. Turret kills credit the placer `[decided]`.
-- **R-41** `[decided]` DEC-013 — **Lifetime XP never resets** — not per wave, not per match. Level L requires cumulative XP `100·L·(L-1)/2` (level 2 at 100, 3 at 300, 4 at 600 …); the visible bar shows progress within the current level and each level's requirement grows (G-023/G-024).
+- **R-41** `[decided]` DEC-013 — **Lifetime XP never resets** — not per wave, not per match. Level L requires cumulative XP `125·(L-1) + 25·(L-1)·(L-2)/2` (level 2 at 125, 3 at 275, 4 at 450, 5 at 650 …) — revised 2026-08-27 from the original `100·L·(L-1)/2`, whose per-level cost grew 100/200/300/400 and stretched later levels to 20-30 kills apiece. Per-level cost now grows 125/150/175/200, which against the bounty table is **a level roughly every 13-15 kills** at every level, first level-up landing in wave 2-3. The visible bar shows progress within the current level (G-023/G-024).
 - **R-42** `[decided]` DEC-014 — Each level-up grants **1 skill point**. Player freely chooses: unlock Q, unlock E, or rank up an unlocked ability (max rank 3) (G-025); spend with no points is server-rejected (G-026). Points may be banked.
 - **R-43** `[decided]` DEC-015 — **Account progression is persistent server-side**, keyed by account id: lifetime XP, level, skill points, ability allocations per class. Profile saves at each level-up and match end (G-023/G-024 pin save timing).
 - **R-44** `[decided]` v1 account = callsign string entered on the Title screen (S1), no password/auth (trust-based; fine for a week-8 project). Profile store = server-local SQLite or JSON keyed by callsign. **Consequence accepted:** veterans start matches with abilities already unlocked; PvE co-op tolerates power gaps.
@@ -125,7 +125,7 @@ Combat feel is modeled on League of Legends (`[decided]` DEC-016): cooldown-gate
 Authoritative sketch: `docs/ui-wireframes.html` (S1–S7 + cross-cutting states). Highlights:
 
 - **R-60** `[decided]` Screens: Title/Join with callsign entry (S1) → Lobby with class pick + ready (S2) → Planning (S3) → Combat (S4) → Wave interstitial (S5) → Defeat with leaderboard (S6) → full Leaderboard (S7, also reachable from Title). All states listed in the wireframe file are requirements, including: bad join code error, greyed unaffordable shop items, dead-hero spectate overlay, civilians-lost toast + red flash, lost-hotspot marking.
-- **R-61** `[decided]` Persistent HUD (combat): wave n (endless — no cap shown), monsters remaining, per-hotspot civilian counts, shared scrip, own HP/cooldowns/XP/level, unspent-skill-point badge.
+- **R-61** `[decided]` Persistent HUD (combat): wave n (endless — no cap shown), monsters remaining, per-hotspot civilian counts, shared scrip, own HP/cooldowns/XP/level, unspent-skill-point badge plus a "press N" prompt while points are unspent; a level-up raises a centre banner naming the key.
 - **R-62** `[decided]` Level-up choice UI is a **non-blocking overlay** (hotkey L or badge click); the sim never pauses for it.
 - **R-63** `[decided]` Planning UI: shop bar with ghost-preview placement, sell-on-click (50% tooltip), active entry points pulse red, ready 2/4 indicator + timer.
 - **R-64** `[decided]` Feel targets: basic attacks land with hit-flash + knockback nudge; wave start/end stingers; western-twang UI audio (UI/feel; sits with DEC-026 western wear on colony forms). (Not fixture-testable; playtest criteria.)
@@ -157,7 +157,7 @@ Authoritative sketch: `docs/ui-wireframes.html` (S1–S7 + cross-cutting states)
 | DEC-014 | Level-up = 1 skill point, free-choice unlock/rank |
 | DEC-015 | Persistent server-side accounts |
 | DEC-016 | Combat modeled on League of Legends (kits, cooldowns, skillshots, leveling) |
-| DEC-017 | WASD move (W reserved), mouse aim, SPACE basic, Q/E abilities |
+| DEC-017 | WASD move (W reserved), mouse aim, SPACE basic, Q/E abilities, N skill picker |
 | DEC-018 | Partial wave preview (entry points only) |
 | DEC-019 | No friendly fire |
 | DEC-020 | ~~Native desktop engine (owner chose over web 3D)~~ **Superseded by DEC-027** (owner reversed, 2026-08-26: web platform) |

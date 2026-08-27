@@ -721,8 +721,9 @@ export class MatchSim {
     rec.change(profile.accountId, 'lifetime_xp', xpFrom, profile.lifetimeXp);
     rec.emit({ type: 'xp_awarded', hero_id: req.heroId, amount: xp });
 
-    const coeff = this.config.levelCurveCoefficient;
-    const newLevel = levelForXp(profile.lifetimeXp, coeff);
+    const base = this.config.levelCurveBaseXp;
+    const ramp = this.config.levelCurveRampXp;
+    const newLevel = levelForXp(profile.lifetimeXp, base, ramp);
     const leveledUp = newLevel > profile.level;
     if (leveledUp) {
       const gained = newLevel - profile.level;
@@ -742,9 +743,10 @@ export class MatchSim {
       level: profile.level,
       leveled_up: leveledUp,
       skill_points: profile.skillPoints,
-      xp_into_level: profile.lifetimeXp - xpThresholdForLevel(profile.level, coeff),
+      xp_into_level: profile.lifetimeXp - xpThresholdForLevel(profile.level, base, ramp),
       xp_for_next_level:
-        xpThresholdForLevel(profile.level + 1, coeff) - xpThresholdForLevel(profile.level, coeff),
+        xpThresholdForLevel(profile.level + 1, base, ramp) -
+        xpThresholdForLevel(profile.level, base, ramp),
     });
   }
 
@@ -788,6 +790,18 @@ export class MatchSim {
         ability: slot,
         rank: rankFrom + 1,
       });
+    }
+
+    // Apply the allocation to the live hero too, if this account is in the
+    // match: the level-up picker is a combat overlay, so a point spent at wave
+    // 3 has to arm the ability now — not at the next match's setup.
+    for (const hero of st.heroes.values()) {
+      if (hero.accountId !== profile.accountId) continue;
+      const rankNow = hero.abilities[slot];
+      const rankNext = profile.abilities[slot];
+      if (rankNow === rankNext) continue;
+      hero.abilities[slot] = rankNext;
+      rec.change(hero.id, `abilities.${slot}`, rankNow, rankNext);
     }
 
     const pointsFrom = profile.skillPoints;

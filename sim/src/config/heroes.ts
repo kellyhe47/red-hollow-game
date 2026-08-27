@@ -57,11 +57,12 @@ export interface AbilitySpec {
 
 export const HEROES: Record<HeroClass, HeroSpec> = {
   gunslinger: {
-    maxHp: 100,
+    // Mid HP, highest single-target damage (owner directive 2026-08-27).
+    maxHp: 120,
     moveSpeed: 5.0,
     radius: 0.5,
     mass: 3,
-    basic: { damage: 25, range: 12, interval: 0.5, maxTargets: 1 },
+    basic: { damage: 30, range: 12, interval: 0.5, maxTargets: 1 },
     cooldowns: { Q: 8, E: 20 },
     rankMultiplier: 0.25,
     passive: { critEveryNth: 4, critMultiplier: 2 },
@@ -71,11 +72,13 @@ export const HEROES: Record<HeroClass, HeroSpec> = {
     },
   },
   rancher: {
-    maxHp: 120,
-    moveSpeed: 5.0,
+    // Mid HP, lowest per-target damage — paid for by hitting 2 targets + CC,
+    // and the slower walk that keeps the cone a commitment.
+    maxHp: 130,
+    moveSpeed: 4.5,
     radius: 0.5,
     mass: 3,
-    basic: { damage: 12, range: 7, interval: 0.7, maxTargets: 2, pellets: 5 },
+    basic: { damage: 6, range: 7, interval: 0.7, maxTargets: 2, pellets: 5 },
     cooldowns: { Q: 8, E: 20 },
     rankMultiplier: 0.25,
     passive: { basicMaxTargets: 2 },
@@ -85,11 +88,12 @@ export const HEROES: Record<HeroClass, HeroSpec> = {
     },
   },
   sawbones: {
-    maxHp: 200,
+    // High HP and high damage; paid for by melee reach and the slowest swing.
+    maxHp: 220,
     moveSpeed: 4.5,
     radius: 0.5,
     mass: 3,
-    basic: { damage: 40, range: 2.5, interval: 0.9, maxTargets: 3 },
+    basic: { damage: 45, range: 2.5, interval: 0.9, maxTargets: 3 },
     cooldowns: { Q: 8, E: 20 },
     rankMultiplier: 0.25,
     passive: { damageReduction: 0.3 },

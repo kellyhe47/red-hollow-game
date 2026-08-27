@@ -248,6 +248,157 @@ function buildCluster(
   return { meshes, topY, topW: w, topX: o.cx + ox, topZ: o.cz + oz, topRot: rot };
 }
 
+/** Clusters are kept this far off every breach tunnel: the monsters come out
+ * of a bored archway in the cavern wall, never out of somebody's house
+ * (owner 2026-08-26). */
+export const TUNNEL_CLEAR_RADIUS = 21;
+
+export function nearTunnel(x: number, z: number, radius = TUNNEL_CLEAR_RADIUS): boolean {
+  return COLONY_MAP.entryTunnels.some(
+    (t) => Math.hypot(x - t.pos[0], z - t.pos[1]) < radius,
+  );
+}
+
+/** How far outward of its tunnel point a breach wall is seated. The wall's
+ * inner face lands just past the movement clamp, so heroes can never walk
+ * into solid rock and the mouth still frames the point monsters step out of. */
+function breachSetback(pos: readonly [number, number]): number {
+  const inward = new Vector3(
+    COLONY_MAP.teamSpawn[0] - pos[0],
+    0,
+    COLONY_MAP.teamSpawn[1] - pos[1],
+  ).normalize();
+  const outward = inward.scale(-1);
+  const [chx, chz] = COLONY_MAP.halfExtents;
+  // first exit of the walkable AABB along `outward` — the NEAREST axis crossing
+  let exit = Infinity;
+  for (const [p0, dir, half] of [
+    [pos[0], outward.x, chx],
+    [pos[1], outward.z, chz],
+  ] as [number, number, number][]) {
+    if (Math.abs(dir) < 1e-6) continue;
+    exit = Math.min(exit, ((dir > 0 ? half : -half) - p0) / dir);
+  }
+  return (Number.isFinite(exit) ? Math.max(0, exit) : 0) + 0.3;
+}
+
+/** World point of a breach mouth's inner face — where its approach path starts. */
+export function breachMouth(pos: readonly [number, number], y = 0): Vector3 {
+  const outward = new Vector3(
+    pos[0] - COLONY_MAP.teamSpawn[0],
+    0,
+    pos[1] - COLONY_MAP.teamSpawn[1],
+  ).normalize();
+  return new Vector3(pos[0], y, pos[1]).add(outward.scale(breachSetback(pos)));
+}
+
+/** A breach archway: a rock wall face bored through by a round-topped tunnel
+ * mouth, with a black throat receding into the cavern wall. Built from
+ * corbelled courses (two blocks per course, the gap closing toward the crown)
+ * so the opening is a real hole in real geometry — no cutout cards (DEC-028). */
+function buildBreachArch(
+  scene: Scene,
+  prefix: string,
+  pos: readonly [number, number],
+  rock: StandardMaterial,
+  voidMat: StandardMaterial,
+): { meshes: Mesh[]; center: Vector3; inward: Vector3 } {
+  // Face the opening at the colony centre; the wall runs across that axis.
+  const inward = new Vector3(
+    COLONY_MAP.teamSpawn[0] - pos[0],
+    0,
+    COLONY_MAP.teamSpawn[1] - pos[1],
+  ).normalize();
+  const right = new Vector3(-inward.z, 0, inward.x);
+  const yaw = Math.atan2(inward.x, inward.z);
+
+  const OPEN_HALF = 3.6; // half-width of the mouth
+  const PIER_TOP = 4.4; // straight jamb height before the arch springs
+  const CROWN = PIER_TOP + OPEN_HALF; // 8.0 — top of the round arch
+  const WALL_HALF = 11; // wall face runs well past the mouth
+  const WALL_TOP = 14;
+  const DEPTH = 5.5;
+  const COURSES = 11;
+
+  const outward = inward.scale(-1);
+  const base = breachMouth(pos).add(outward.scale(DEPTH / 2));
+
+  const meshes: Mesh[] = [];
+  // `u` is the offset along the wall, `y` the height, both in the local frame.
+  const block = (name: string, u: number, y: number, w: number, h: number, d = DEPTH) => {
+    if (w <= 0.05 || h <= 0.05) return;
+    const box = MeshBuilder.CreateBox(name, { width: w, depth: d, height: h }, scene);
+    box.position = base.add(right.scale(u)).add(new Vector3(0, y, 0));
+    box.rotation.y = yaw;
+    box.material = rock;
+    box.isPickable = false;
+    box.receiveShadows = true;
+    meshes.push(box);
+  };
+
+  // Jambs either side of the mouth.
+  const jambW = WALL_HALF - OPEN_HALF;
+  block(`${prefix}_jamb_l`, -(OPEN_HALF + jambW / 2), PIER_TOP / 2, jambW, PIER_TOP);
+  block(`${prefix}_jamb_r`, OPEN_HALF + jambW / 2, PIER_TOP / 2, jambW, PIER_TOP);
+
+  // Corbelled courses: the gap closes on a circle of radius OPEN_HALF.
+  const courseH = OPEN_HALF / COURSES;
+  for (let c = 0; c < COURSES; c++) {
+    const y0 = PIER_TOP + c * courseH;
+    // half-gap taken at the course's BOTTOM edge so no course steps into the
+    // opening — the stepped inner faces stay outside the arch circle.
+    const dy = Math.min(OPEN_HALF, c * courseH);
+    const gap = Math.sqrt(Math.max(0, OPEN_HALF * OPEN_HALF - dy * dy));
+    const w = WALL_HALF - gap;
+    block(`${prefix}_arch_l${c}`, -(gap + w / 2), y0 + courseH / 2, w, courseH, DEPTH - c * 0.12);
+    block(`${prefix}_arch_r${c}`, gap + w / 2, y0 + courseH / 2, w, courseH, DEPTH - c * 0.12);
+  }
+
+  // Solid mass above the crown, plus a lintel band that reads as cut stone.
+  block(`${prefix}_lintel`, 0, CROWN + 0.45, WALL_HALF * 2 + 1.2, 0.9, DEPTH + 0.5);
+  block(`${prefix}_mass`, 0, (CROWN + 0.9 + WALL_TOP) / 2, WALL_HALF * 2, WALL_TOP - CROWN - 0.9);
+  // Return walls running outward from each end: the face reads as rock the
+  // colony is dug into, not a free-standing slab, and they stay narrow enough
+  // to leave the north-rim lift shaft standing clear.
+  for (const s of [-1, 1]) {
+    const ret = MeshBuilder.CreateBox(
+      `${prefix}_return_${s > 0 ? 'r' : 'l'}`,
+      { width: 2.4, depth: 12, height: WALL_TOP + 2 },
+      scene,
+    );
+    ret.position = base
+      .add(right.scale(s * (WALL_HALF - 1)))
+      .add(inward.scale(-(6 + DEPTH / 2)))
+      .add(new Vector3(0, (WALL_TOP + 2) / 2, 0));
+    ret.rotation.y = yaw + s * 0.05;
+    ret.material = rock;
+    ret.isPickable = false;
+    meshes.push(ret);
+  }
+
+  // The black throat: a boxed void receding outward behind the opening, so
+  // the mouth reads as a tunnel bored into the wall and not a painted hole.
+  // kept short enough that no rim cluster can poke into the far end and show
+  // through the mouth as lit stone
+  const throatLen = 10;
+  const throat = MeshBuilder.CreateBox(
+    `${prefix}_throat`,
+    { width: OPEN_HALF * 2 - 0.2, depth: throatLen, height: CROWN, sideOrientation: 1 },
+    scene,
+  );
+  // floor sits just above the ground/street decals so the tunnel bed reads
+  // black — otherwise the lit cavern floor shows through the mouth
+  throat.position = base
+    .add(inward.scale(-(throatLen / 2 - 0.6)))
+    .add(new Vector3(0, 0.08 + CROWN / 2, 0));
+  throat.rotation.y = yaw;
+  throat.material = voidMat;
+  throat.isPickable = false;
+  meshes.push(throat);
+
+  return { meshes, center: base, inward };
+}
+
 export interface EnvironmentHandles {
   camera: ArcRotateCamera;
   tunnelMarkers: Map<string, Mesh>;
@@ -404,7 +555,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   // Street-dirt approach paths from each tunnel toward the spawn (variety #5).
   const pathMat = surfaceMaterial(scene, 'mat_path', '/art/textures/street-dirt_v2', '#54331c', 1.6, 6);
   for (const tunnel of COLONY_MAP.entryTunnels) {
-    const from = toV3(tunnel.pos, 0.035);
+    const from = breachMouth(tunnel.pos, 0.035);
     const to = toV3(COLONY_MAP.teamSpawn, 0.035);
     const mid = Vector3.Center(from, to);
     const len = Vector3.Distance(from, to);
@@ -745,6 +896,9 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
       const dist = 50 + rand() * 16;
       const x = Math.cos(angle) * dist;
       const z = Math.sin(angle) * dist;
+      // Breach mouths get bare cavern wall, not homes: nobody lives at the
+      // end of a tunnel the monsters have overrun (owner 2026-08-26).
+      if (nearTunnel(x, z)) continue;
       const result = buildCluster(scene, townshipMats, rand, {
         prefix: `bg_${i}`,
         cx: x,
@@ -763,7 +917,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
       const a = bgClusters[i]!;
       const b = bgClusters[(i + 1) % bgClusters.length]!;
       const gap = Math.hypot(a.x - b.x, a.z - b.z);
-      if (gap > 5 && gap < 20 && rand() < 0.7) {
+      if (gap > 5 && gap < 20 && !nearTunnel((a.x + b.x) / 2, (a.z + b.z) / 2) && rand() < 0.7) {
         const y = Math.min(a.topY, b.topY) * (0.55 + rand() * 0.25);
         const bridge = MeshBuilder.CreateBox(`bg_bridge_${i}`, { width: gap, height: 0.16, depth: 1.1 }, scene);
         bridge.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);
@@ -883,34 +1037,22 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     light.range = 13;
   });
 
-  // Entry tunnels: dark mouths in the cavern edge + pulse marker ring.
+  // Entry tunnels: an archway bored through the cavern wall, black throat
+  // behind it — the monsters come out of overrun tunnels, not out of houses
+  // (owner 2026-08-26). The rim clusters are cleared here (see nearTunnel).
   const tunnelMarkers = new Map<string, Mesh>();
-  const mouthMat = new StandardMaterial('mat_mouth', scene);
-  mouthMat.diffuseColor = hex('#0a0503');
-  mouthMat.specularColor = Color3.Black();
-  // Breach-mouth dressing (asset-track drop #3): stone arch + dark maw card.
-  let breachMat: StandardMaterial | null = null;
-  const breachTex = tryTexture(scene, '/art/props/breach-mouth_v1_512.png');
-  if (breachTex) {
-    breachTex.hasAlpha = true;
-    breachMat = new StandardMaterial('mat_breach', scene);
-    breachMat.diffuseTexture = breachTex;
-    breachMat.useAlphaFromDiffuseTexture = true;
-    breachMat.specularColor = Color3.Black();
-    breachMat.maxSimultaneousLights = 8;
-    const breachBump = tryTexture(scene, '/art/props/breach-mouth_v1_1024_normal.png');
-    if (breachBump) breachMat.bumpTexture = breachBump;
-  }
+  const voidMat = new StandardMaterial('mat_mouth', scene);
+  voidMat.diffuseColor = Color3.Black();
+  voidMat.emissiveColor = Color3.Black();
+  voidMat.specularColor = Color3.Black();
+  voidMat.disableLighting = true; // the throat stays black under any lantern
+  // (The painted breach-mouth card is retired here: the arch is real carved
+  // geometry now, so a cutout of an arch inside it only doubled the stonework.)
   for (const tunnel of COLONY_MAP.entryTunnels) {
-    const frame = MeshBuilder.CreateBox(`tunnel_${tunnel.id}`, { width: 4.4, depth: 2.2, height: 3.6 }, scene);
-    frame.position = toV3(tunnel.pos, 1.8);
-    frame.material = masonry; // carved rock, not crate timber
-    const mouth = MeshBuilder.CreatePlane(`mouth_${tunnel.id}`, { width: 5.6, height: 4.6 }, scene);
-    mouth.position = toV3(tunnel.pos, 2.1);
-    mouth.lookAt(toV3(COLONY_MAP.teamSpawn, 2.1));
-    mouth.position.addInPlace(mouth.forward.scale(1.25));
-    mouth.material = breachMat ?? mouthMat;
-    occluderGroups.push([frame, mouth]);
+    const arch = buildBreachArch(scene, `tunnel_${tunnel.id}`, tunnel.pos, masonry, voidMat);
+    // Only the mouth dressing fades for cards — the wall mass is rim
+    // geometry (like the skyline clusters) and must never go translucent.
+    occluderGroups.push(arch.meshes.filter((m) => /_jamb_/.test(m.name)));
 
     // R-63 active-entry pulse: red concentric warning decal (asset track)
     const ring = MeshBuilder.CreatePlane(`marker_${tunnel.id}`, { size: 6.4 }, scene);

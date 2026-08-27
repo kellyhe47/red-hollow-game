@@ -9,3 +9,9 @@ playwright-report/
 test-results/
 playwright-report/
 client/public/
+
+# manual-qa artifacts (report stays tracked)
+.qa/screens/
+
+# depth model weights (fetched by art/tools/build_card_depth.py)
+art/tools/.models/
