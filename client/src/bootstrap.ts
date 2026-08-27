@@ -51,6 +51,9 @@ export class GameShell {
   private camPan = new Vector3(0, 0, 0);
   /** Per-hero last observed shot timestamp — detects fired shots for feedback. */
   private lastShotAt = new Map<string, number | null>();
+  private readonly canvas: HTMLCanvasElement;
+  /** One-shot hint on the first wave: the mouse is the weapon. */
+  private aimHintShown = false;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -58,6 +61,7 @@ export class GameShell {
     private readonly coop: CoopConnector | null,
     engine?: Engine,
   ) {
+    this.canvas = canvas;
     this.engine = engine ?? new Engine(canvas, true, { adaptToDeviceRatio: true });
     this.scene = new Scene(this.engine);
     this.env = buildEnvironment(this.scene, { lite: typeof location !== 'undefined' && new URLSearchParams(location.search).has('lite') });
@@ -263,6 +267,11 @@ export class GameShell {
     this.updateTunnelPulse(snap, a);
     this.updatePlanningPointer(snap, a, edges.click);
 
+    // Cursor state doubles as the control prompt: reticle while monsters are
+    // out, default pointer while planning (left-click is UI there).
+    const aiming = snap.phase === 'combat' && !this.interstitialActive && !this.ui.escOpen;
+    this.canvas.classList.toggle('combat-aim', aiming);
+
     this.ui.update(
       {
         snapshot: snap,
@@ -295,6 +304,10 @@ export class GameShell {
           this.audio.playMusic('hollow');
           break;
         case 'combat_started':
+          if (!this.aimHintShown) {
+            this.aimHintShown = true;
+            this.ui.toast('Hold LEFT-CLICK to attack — aim with the cursor', 'info');
+          }
           this.selectedShopItem = null;
           this.clearGhost();
           this.camPan.setAll(0);

@@ -1,7 +1,8 @@
 // R-30 controls: WASD move (W is movement only), hero faces the mouse cursor,
-// SPACE basic attack, Q/E abilities, N opens the skill picker. Mouse buttons stay
-// free for UI — during
-// planning, left-click IS UI (ghost placement, T-24).
+// LEFT-CLICK (held) basic attack, Q/E abilities, N opens the skill picker.
+// SPACE stays wired as a legacy alias. During planning, left-click IS UI (ghost
+// placement, T-24) — the same press is read as a click edge there and the sim
+// ignores basicHeld outside combat.
 
 import '@babylonjs/core/Culling/ray'; // side-effect: enables scene.createPickingRay
 import { Scene } from '@babylonjs/core/scene';
@@ -18,6 +19,7 @@ export class InputController {
   private nEdge = false;
   private escEdge = false;
   private clickEdge: [number, number] | null = null;
+  private mouseHeld = false;
 
   constructor(
     private readonly scene: Scene,
@@ -48,8 +50,19 @@ export class InputController {
     });
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return; // left only; right stays free
+      this.mouseHeld = true;
       const p = this.projectToGround(e.offsetX, e.offsetY);
       if (p) this.clickEdge = p;
+    });
+    // release is watched on window, not the canvas: letting go over the HUD (or
+    // off-window) must never leave the hero firing forever.
+    const release = (e: PointerEvent): void => {
+      if (e.button === 0) this.mouseHeld = false;
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    window.addEventListener('blur', () => {
+      this.mouseHeld = false;
     });
   }
 
@@ -73,8 +86,9 @@ export class InputController {
     return [x, y];
   }
 
+  /** Held left mouse button is the basic attack; SPACE kept as a legacy alias. */
   basicHeld(): boolean {
-    return this.keys.has(' ');
+    return this.mouseHeld || this.keys.has(' ');
   }
 
   /** Edge-triggered ability/menu presses; consumed once per frame. */

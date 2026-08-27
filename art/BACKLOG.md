@@ -81,13 +81,39 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
 
 ## Queued (Comfy generation — costs credits, run through the existing pipeline contracts)
 - [ ] **Spitter + burrower animation keyframes** — the last two characters without an anim set.
-      Both fall back to their facing cards, so they pop out of existence on death instead of
-      playing fall->slump while the other six animate. Same 6-state engine contract.
+      Both fall back to their facing cards while the other six animate. Same 6-state engine
+      contract. **The death POP is fixed engine-side** (2026-08-27, engine session): `updateDeath`
+      in `client/src/view/binder.ts` used to bail on the first dead frame when `anim_death_fall`
+      was missing, so these two were released instantly and blinked out mid-screen. It now has a
+      poseless branch — the facing card tips back, squashes and sinks as it dissolves (~0.6s), and
+      the x-ray twin is forced hidden for the duration (once the card sinks, its depth-GREATER twin
+      passes against the GROUND and paints a flat ember slab across it). This is a STAND-IN on the
+      same seam: land the painted keyframes and the posed branch takes over with no code change.
+      Still worth doing — the two are also the only characters with no walk/ready/fire poses.
 - [ ] **Bull-behemoth threequarter re-matte** — the delivered card keeps its backlit orange
       backdrop (51% of the canvas opaque vs 32% for its own canon) and renders as a glowing slab
       at SE/E/W/SW. Unlike the front, the body is lit from behind THROUGH the silhouette, so no
       luminance cut separates it — needs a real matte (BiRefNet/isnet) on
       `bull-behemoth-card_v1_threequarter.png`, delivered as `_v2_threequarter`.
+      **Still open — the LOCAL matte route is now ruled out** (2026-08-27, engine session).
+      Re-measured on the conditioned card: `threequarter` is 44.7% opaque / 6.1% semi vs 28.5% /
+      4.0% for its own `canon` — the excess is all backdrop, and it is fully opaque, so no engine
+      `alphaCutOff` can cut it. Three local approaches were tried against the source panel and all
+      three fail; do not repeat them:
+        * **isnet-general-use** (ONNX direct) — segments the LIT REGION, not the creature: it keeps
+          the glow between the legs and under the arms and DROPS the dark outer arms/legs. Mask is
+          roughly the inverse of what is wanted on the limbs.
+        * **birefnet-general** (ONNX direct, sigmoid on logits) — 73% opaque; treats the whole
+          backlit plate as one salient object and selects nearly the entire canvas.
+        * **local-std texture cut** (backdrop is a smooth gradient, creature is painted detail) —
+          lands at a promising 28.2% coverage but the mask is blobby and does not follow the
+          silhouette; unusable as an alpha.
+      Note for whoever picks this up: `rembg.new_session()` HANGS in the sandbox (blocks on a
+      network model check even though `~/.u2net/*.onnx` are present) — drive onnxruntime directly.
+      Wanted: a matte with real edge fidelity on the horns, or simply a repainted threequarter on a
+      flat backdrop. Engine-side interim remaps (pointing SE/E/W/SW at `front`) were considered and
+      NOT applied — that trades a lighting artifact for wrong facing on 4 of 8 sectors, which is an
+      owner call, not an engine one.
 - [ ] **Real painted rear views** for the two backs derived from front paintings
       (`sawbones-card_v4_back`, `shambler-card_v2_back`) — see the sawbones entry below.
 - [ ] **Sawbones rear view (painted)** — the only hero without a real back painting. `sawbones-card_v3_back`

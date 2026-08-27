@@ -86,10 +86,10 @@ Combat feel is modeled on League of Legends (`[decided]` DEC-016): cooldown-gate
 
 ## 7. Heroes & combat
 
-- **R-30** `[decided]` DEC-016/DEC-017 — LoL-modeled combat; controls: **WASD move (W is movement only), hero faces mouse cursor, SPACE = basic attack toward cursor, Q and E = abilities, N = open the skill picker**. Mouse buttons stay free for UI. LoL contributes kit structure, cooldowns, and skillshots — not click-to-move. **Gameplay is planar**: sim space is a flat 2D ground plane (fixture positions are `[x, y]`), and all movement, targeting, ranges, and pathing resolve in that plane; building height, stacked blocks, and the cavern dome are presentation-only (DEC-026) — no jumping, elevation, or multi-level paths.
+- **R-30** `[decided]` DEC-016/DEC-017 — LoL-modeled combat; controls: **WASD move (W is movement only), hero faces mouse cursor, HELD LEFT-CLICK = basic attack toward cursor, Q and E = abilities, N = open the skill picker**. Left-click is the basic attack in combat and UI (ghost placement) during planning; right-click stays free. The cursor becomes a lantern reticle while monsters are out so the control reads without a tutorial (playtest: SPACE was being missed). SPACE remains wired as a legacy alias. LoL contributes kit structure, cooldowns, and skillshots — not click-to-move. **Gameplay is planar**: sim space is a flat 2D ground plane (fixture positions are `[x, y]`), and all movement, targeting, ranges, and pathing resolve in that plane; building height, stacked blocks, and the cavern dome are presentation-only (DEC-026) — no jumping, elevation, or multi-level paths.
 - **R-31** `[decided]` DEC-001/DEC-008/DEC-009 — Three classes, duplicates allowed in a lobby:
 
-| Class | HP | Basic (SPACE) | Q | E | Passive |
+| Class | HP | Basic (left-click) | Q | E | Passive |
 |---|---|---|---|---|---|
 | Gunslinger | 120 | long-range shot, 30 dmg | Fan the Hammer: 6-shot burst | Deadeye: piercing line skillshot | every 4th basic crits ×2 |
 | Rancher | 130 | cone shotgun, 6×5 pellets | Lasso: 50% slow, 5.0s, up to 3 targets (G-018/G-019) | Stampede: dash; damage + knockback to everything in the charge corridor | basics hit up to 2 targets |
@@ -157,7 +157,7 @@ Authoritative sketch: `docs/ui-wireframes.html` (S1–S7 + cross-cutting states)
 | DEC-014 | Level-up = 1 skill point, free-choice unlock/rank |
 | DEC-015 | Persistent server-side accounts |
 | DEC-016 | Combat modeled on League of Legends (kits, cooldowns, skillshots, leveling) |
-| DEC-017 | WASD move (W reserved), mouse aim, SPACE basic, Q/E abilities, N skill picker |
+| DEC-017 | WASD move (W reserved), mouse aim, held left-click basic (SPACE legacy alias; revised 2026-08-27 after playtest), Q/E abilities, N skill picker |
 | DEC-018 | Partial wave preview (entry points only) |
 | DEC-019 | No friendly fire |
 | DEC-020 | ~~Native desktop engine (owner chose over web 3D)~~ **Superseded by DEC-027** (owner reversed, 2026-08-26: web platform) |

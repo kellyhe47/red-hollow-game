@@ -67,6 +67,21 @@ const SIL_CAMERA_NUDGE = -0.1;
 const DEATH_FALL_S = 0.28;   // fall frame, then slump
 const DEATH_FADE_START_S = 1.0;
 const DEATH_FADE_S = 0.6;    // slump dissolves over this window
+// Poseless death (characters with no anim set — see updateDeath). Shorter than
+// the posed timeline: there is no painted pose to hold, so the card topples and
+// goes rather than lying around as a rigid standing cutout on the floor.
+const COLLAPSE_S = 0.45;         // settle motion (tip + squash + sink)
+const COLLAPSE_FADE_START_S = 0.18; // dissolve OVERLAPS the settle — one motion
+const COLLAPSE_FADE_S = 0.42;
+/** Rad past the resting back-tilt. Deliberately a TIP, not a flat topple:
+ * rotated flat the card lies in the ground plane, where it z-fights the floor
+ * and stops reading as a body at all. */
+const COLLAPSE_ROT = 0.5;
+/** Fraction of card height the body sinks. Kept SMALL on purpose: at 0.5 the
+ * floor swallowed the whole figure inside 0.2s and the death read as falling
+ * through the world, not dying. The fade carries the exit; this is a slump. */
+const COLLAPSE_SINK = 0.12;
+const COLLAPSE_SQUASH = 0.22;    // body giving way under itself
 const FIRE_HOLD_S = 0.12;    // fire frame per shot (punch() marks the shot)
 const READY_HOLD_S = 0.55;   // gun stays drawn this long after the last shot
 const CAST_HOLD_S = 0.45;    // ability pose per cast (cast() marks the cast)
@@ -341,16 +356,63 @@ export class MatchViewBinder {
     view.main = target;
   }
 
-  /** Advance the death timeline. Returns true while the sequence still plays
-   * (fall -> slump -> fade); false once done or when no death frames exist. */
+  /** Advance the death timeline. Returns true while the sequence still plays,
+   * false once it is done (the caller then releases the view). Two modes:
+   *
+   *  POSED — the character has death keyframes: hold fall -> slump, then fade.
+   *    The painted frames carry the collapse; nothing is animated here.
+   *  POSELESS — spitter and burrower, the two characters still without an anim
+   *    set (art/BACKLOG.md). They used to return false on the first dead frame
+   *    and get released instantly, so they BLINKED OUT mid-screen while the
+   *    other six toppled and dissolved. Instead the facing card tips back,
+   *    squashes and settles into the ground as it dissolves — a procedural
+   *    stand-in on the same seam, so dropping their painted keyframes in later
+   *    simply takes over and this branch stops being reached.
+   *
+   * Legacy billboards and prop standees have no card set and are unchanged. */
   private updateDeath(view: BoundView, now: number): boolean {
-    if (!view.cardViews?.has('anim_death_fall')) return false;
+    if (!view.cardViews) return false;
+    const posed = view.cardViews.has('anim_death_fall');
     if (view.deathStart === null) view.deathStart = now;
     const t = now - view.deathStart;
-    if (t >= DEATH_FADE_START_S + DEATH_FADE_S) return false;
-    const fade = Math.max(0, (t - DEATH_FADE_START_S) / DEATH_FADE_S);
-    this.setCardOpacity(view, 1 - fade);
+
+    if (posed) {
+      if (t >= DEATH_FADE_START_S + DEATH_FADE_S) return false;
+      const fade = Math.max(0, (t - DEATH_FADE_START_S) / DEATH_FADE_S);
+      this.setCardOpacity(view, 1 - fade);
+      return true;
+    }
+
+    if (t >= COLLAPSE_FADE_START_S + COLLAPSE_FADE_S) return false;
+    // Runs AFTER the motion-bob block, which neutralises the hanger every
+    // frame once bobWeight decays — so these writes are what survives.
+    if (view.tilt) {
+      const k = Math.min(1, t / COLLAPSE_S);
+      const ease = 1 - (1 - k) ** 3; // fast drop, soft settle
+      view.tilt.rotation.x = this.cameraPitch * 0.7 + ease * COLLAPSE_ROT;
+      view.tilt.position.y = -ease * COLLAPSE_SINK * view.cardHeight;
+      view.tilt.scaling.y = 1 - ease * COLLAPSE_SQUASH;
+    }
+    const fade = (t - COLLAPSE_FADE_START_S) / COLLAPSE_FADE_S;
+    this.setCardOpacity(view, 1 - Math.min(1, Math.max(0, fade)));
+    // The x-ray twin must NOT survive the collapse. Once the card sinks into
+    // the floor its depth-GREATER twin starts passing against the GROUND and
+    // paints a flat ember silhouette across it — the yellow-bleed failure mode
+    // in a new place. A dying monster has no need to read through geometry.
+    // visibility (not setEnabled) because applyCardView re-enables per frame.
+    if (view.cardSilhouettes) for (const m of view.cardSilhouettes.values()) m.visibility = 0;
     return true;
+  }
+
+  /** Undo a poseless collapse (respawn, rematch): the hanger goes back to its
+   * resting back-tilt and the card to full opacity. */
+  private resetDeathPose(view: BoundView): void {
+    if (view.tilt) {
+      view.tilt.rotation.x = this.cameraPitch * 0.7;
+      view.tilt.position.y = 0;
+      view.tilt.scaling.y = 1;
+    }
+    this.setCardOpacity(view, 1);
   }
 
   private setCardOpacity(view: BoundView, v: number): void {
@@ -706,7 +768,7 @@ export class MatchViewBinder {
         } else {
           if (view.deathStart !== null) {
             view.deathStart = null;
-            this.setCardOpacity(view, 1);
+            this.resetDeathPose(view);
           }
           const sinceCast = view.castSlot !== null ? now - view.castStart : Infinity;
           if (sinceCast >= CAST_HOLD_S) view.castSlot = null;

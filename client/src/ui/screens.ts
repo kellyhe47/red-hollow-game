@@ -80,6 +80,7 @@ export class UIController {
   private joinCodeInput!: HTMLInputElement;
   private titleError!: HTMLElement;
   private titleProfile!: HTMLElement;
+  private titleBoard!: HTMLElement;
   // lobby
   private lobbyCode!: HTMLElement;
   private lobbyPlayers!: HTMLElement;
@@ -183,54 +184,157 @@ export class UIController {
 
   private buildTitle(): void {
     const s = el('div', 'screen title-screen');
-    s.appendChild(el('h1', 'game-logo', 'The Red Hollow'));
-    s.appendChild(el('div', 'game-tagline', 'hold the lantern line'));
 
-    const account = el('div', 'title-account');
-    account.appendChild(el('span', 'hint-text', 'Callsign'));
+    // --- scene: real art layered for depth, all of it pointer-transparent ---
+    const scene = el('div', 'title-scene');
+    scene.innerHTML = `
+      <div class="tl-layer tl-wall" data-par="4"></div>
+      <div class="tl-layer tl-wall-shade"></div>
+      <div class="tl-floor-wrap"><div class="tl-floor"></div><div class="tl-floor-fade"></div></div>
+      <div class="tl-layer" data-par="10">
+        <div class="tl-breach">
+          <img src="/art/props/breach-mouth_v1_512.png" alt="">
+          <div class="tl-maw"></div>
+        </div>
+        <div class="tl-breach-far"><img src="/art/props/breach-mouth_v1_512.png" alt=""></div>
+      </div>
+      <div class="tl-layer" data-par="16">
+        <div class="tl-lurk">
+          <img src="/art/characters/cards/shambler/front.png" alt="">
+          <div class="tl-eyes"></div>
+        </div>
+      </div>
+      <div class="tl-layer tl-strings" data-par="6"></div>
+      <div class="tl-layer tl-cast" data-par="24">
+        <div class="tl-hero tl-hero-ranch"><img src="/art/characters/cards/rancher/canon.png" alt=""></div>
+        <div class="tl-hero tl-hero-gun"><img src="/art/characters/cards/gunslinger/canon.png" alt=""></div>
+        <div class="tl-hero tl-hero-saw"><img src="/art/characters/cards/sawbones/canon.png" alt=""></div>
+      </div>
+      <div class="tl-lamp tl-lamp-l" data-par="30"><img src="/art/props/lantern-post_v2_1024.png" alt=""></div>
+      <div class="tl-lamp tl-lamp-r" data-par="40"><img src="/art/props/lantern-post_v2_1024.png" alt=""></div>
+      <div class="tl-layer tl-emberwash"></div>
+      <div class="tl-layer tl-haze"></div>
+      <div class="tl-layer tl-motes"></div>
+      <div class="tl-layer tl-vignette"></div>
+      <div class="tl-layer tl-grain"></div>`;
+    s.appendChild(scene);
+
+    // --- menu column ---
+    const menu = el('div', 'title-menu');
+
+    const crest = el('div', 'tl-crest');
+    crest.innerHTML = `<img src="/art/icons/wave-skull_v1_256.png" alt=""><span>Colony 7 &middot; Mars</span>`;
+    menu.appendChild(crest);
+
+    const logo = el('div', 'game-logo');
+    logo.innerHTML = `<span class="tl-the">The</span> <span class="tl-big">Red Hollow</span>`;
+    menu.appendChild(logo);
+
+    const rule = el('div', 'tl-rule');
+    rule.innerHTML = `<span class="bar"></span><span class="dot"></span><span class="bar"></span>`;
+    menu.appendChild(rule);
+    menu.appendChild(el('div', 'game-tagline', 'The seam is open'));
+
+    const plate = el('div', 'title-account');
+    plate.appendChild(el('label', 'tl-label', 'Callsign'));
     this.callsignInput = el('input', 'rh-input') as HTMLInputElement;
     this.callsignInput.placeholder = 'your callsign';
     this.callsignInput.maxLength = 16;
     this.callsignInput.value = localStorage.getItem('red-hollow/callsign') ?? '';
     this.callsignInput.addEventListener('input', () => this.refreshTitleProfile());
-    account.appendChild(this.callsignInput);
-    this.titleProfile = el('span', 'title-profile', '');
-    account.appendChild(this.titleProfile);
-    s.appendChild(account);
+    plate.appendChild(this.callsignInput);
+    this.titleProfile = el('div', 'title-profile', '');
+    plate.appendChild(this.titleProfile);
+    menu.appendChild(plate);
 
     const actions = el('div', 'title-actions');
-    const hostCol = el('div', 'col');
-    const hostBtn = el('button', 'rh-btn primary', 'Host Game') as HTMLButtonElement;
-    hostBtn.addEventListener('click', () => this.submitHost());
-    hostCol.appendChild(hostBtn);
-    hostCol.appendChild(el('div', 'hint-text', 'creates a lobby + join code'));
-    actions.appendChild(hostCol);
 
-    const joinCol = el('div', 'col');
-    const joinRow = el('div');
+    const hostBtn = el('button', 'rh-btn primary', '') as HTMLButtonElement;
+    hostBtn.innerHTML = `<img class="ico" src="/art/icons/gs-revolver-shot_v1_256.png" alt="">Host Game<span class="sub">opens a lobby + code</span>`;
+    hostBtn.addEventListener('click', () => this.submitHost());
+    actions.appendChild(hostBtn);
+
+    const joinRow = el('div', 'tl-join-row');
     this.joinCodeInput = el('input', 'rh-input') as HTMLInputElement;
     this.joinCodeInput.placeholder = 'ABC123';
     this.joinCodeInput.maxLength = 8;
-    this.joinCodeInput.style.width = '130px';
-    this.joinCodeInput.style.textTransform = 'uppercase';
     joinRow.appendChild(this.joinCodeInput);
     const joinBtn = el('button', 'rh-btn', 'Join') as HTMLButtonElement;
-    joinBtn.style.marginLeft = '8px';
     joinBtn.addEventListener('click', () => this.submitJoin());
     joinRow.appendChild(joinBtn);
-    joinCol.appendChild(joinRow);
-    this.titleError = el('div', 'error-text', '');
-    joinCol.appendChild(this.titleError);
-    actions.appendChild(joinCol);
-    s.appendChild(actions);
+    actions.appendChild(joinRow);
 
-    const lbBtn = el('button', 'rh-btn', 'Leaderboard') as HTMLButtonElement;
-    lbBtn.addEventListener('click', () => this.openLeaderboard('title'));
-    s.appendChild(lbBtn);
+    this.titleError = el('div', 'error-text', '');
+    actions.appendChild(this.titleError);
+
+    const lbBtn = el('button', 'rh-btn tl-minor', '') as HTMLButtonElement;
+    lbBtn.innerHTML = `<img class="ico" src="/art/icons/skill-star_v1_256.png" alt="">Leaderboard`;
+    lbBtn.addEventListener('click', () => void this.openLeaderboard('title'));
+    actions.appendChild(lbBtn);
+
+    menu.appendChild(actions);
+    s.appendChild(menu);
+
+    // --- top-right board preview, real rows (hidden until they load) ---
+    this.titleBoard = el('div', 'title-board');
+    this.titleBoard.style.display = 'none';
+    this.titleBoard.addEventListener('click', () => void this.openLeaderboard('title'));
+    s.appendChild(this.titleBoard);
 
     this.screens.set('title', s);
     this.root.appendChild(s);
+    this.startTitleParallax(s);
     this.refreshTitleProfile();
+    void this.refreshTitleBoard();
+  }
+
+  /** Top-four preview of the real board. Silent on failure — the title screen
+   * must never depend on the server being up (the Host button says that). */
+  private async refreshTitleBoard(): Promise<void> {
+    try {
+      const rows = (await this.cb.fetchLeaderboard()).slice(0, 4);
+      if (!rows.length) {
+        this.titleBoard.style.display = 'none';
+        return;
+      }
+      const own = (localStorage.getItem('red-hollow/callsign') ?? '').trim();
+      this.titleBoard.innerHTML =
+        `<div class="hd"><img src="/art/icons/wave-skull_v1_256.png" alt="">The Hollow Remembers</div>` +
+        rows
+          .map((r) => {
+            const mine = own && r.members.includes(own) ? ' mine' : '';
+            return `<div class="line${mine}"><b>${escapeHtml(r.name)}</b> — wave ${r.wave_reached}</div>`;
+          })
+          .join('');
+      this.titleBoard.style.display = '';
+    } catch {
+      this.titleBoard.style.display = 'none';
+    }
+  }
+
+  /** Damped mouse parallax across the scene's depth planes. The loop only
+   * spins while the title is on screen and the offset is still settling, so
+   * it costs nothing during a match. */
+  private startTitleParallax(screen: HTMLElement): void {
+    const layers = [...screen.querySelectorAll<HTMLElement>('[data-par]')];
+    let tx = 0, ty = 0, cx = 0, cy = 0, running = false;
+    const step = (): void => {
+      if (this.current !== 'title') { running = false; return; }
+      cx += (tx - cx) * 0.06;
+      cy += (ty - cy) * 0.06;
+      for (const l of layers) {
+        const d = Number(l.dataset.par);
+        l.style.transform = `translate(${-cx * d}px, ${-cy * d * 0.45}px)`;
+      }
+      if (Math.abs(tx - cx) < 0.0005 && Math.abs(ty - cy) < 0.0005) { running = false; return; }
+      requestAnimationFrame(step);
+    };
+    window.addEventListener('mousemove', (e) => {
+      if (this.current !== 'title') return;
+      tx = e.clientX / window.innerWidth - 0.5;
+      ty = e.clientY / window.innerHeight - 0.5;
+      if (!running) { running = true; requestAnimationFrame(step); }
+    });
   }
 
   private refreshTitleProfile(): void {
@@ -553,7 +657,7 @@ export class UIController {
     const xpFrac = Math.min(1, (profile.lifetimeXp - xpBase) / (xpNext - xpBase));
 
     const slotHtml = (slot: 'basic' | 'Q' | 'E'): string => {
-      const key = slot === 'basic' ? 'SPACE' : slot;
+      const key = slot === 'basic' ? 'CLICK' : slot;
       const icon = icons[slot];
       if (slot !== 'basic' && hero.abilities[slot] === 0) {
         return `<div class="slot locked"><img src="${icon}" alt=""><div class="padlock"><img src="/art/icons/state-locked_v1_256.png" style="width:26px;height:26px" alt="locked"></div><span class="keycap">${key}</span></div>`;
@@ -896,6 +1000,7 @@ export class UIController {
     delete this.defeatPanel.dataset.built;
     this.show('title');
     this.refreshTitleProfile();
+    void this.refreshTitleBoard();
   }
 }
 
