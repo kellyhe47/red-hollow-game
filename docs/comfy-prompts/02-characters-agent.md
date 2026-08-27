@@ -108,3 +108,33 @@ standing-cowboy attractor; the ladder that works:
 Workflow: `character_ipadapter.json` now carries a parked VAEEncode
 (LoadImage ⑦ → VAEEncode → wire to KSampler.latent for the transplant rung;
 EmptyLatent stays the default wiring).
+
+## Concurrent character-anim agents (2026-08-26): one workflow COPY each
+
+Multiple agents generate animation sets in parallel (one per character). The
+shared "Characters IPAdapter" workflow is single-writer — two agents setting
+widgets/queueing/saving in the same graph WILL clobber each other. Protocol:
+
+1. **Duplicate, retitle, then touch nothing else**: in Comfy Cloud, duplicate
+   "Characters IPAdapter" and IMMEDIATELY retitle the copy
+   "Characters IPAdapter — <character>". Work ONLY in your copy's tab for the
+   whole run. Never open, edit, queue, or Cmd+S another workflow.
+2. **Own filename_prefix always**: `characters/anim/<char>-anim-<state>_vN`
+   (and `<char>_<state>_draft` / `_dN` for drafts). The account-wide job feed
+   is shared — filter /jobs by YOUR prefix only; never delete assets you
+   didn't create.
+3. **Upload your own canon reference** into node ⑥ (LoadImage) — don't assume
+   the current image is yours.
+4. **State names are an engine contract**: the binder consumes exactly
+   anim_walk_a, anim_walk_b, anim_ready (= melee wind-up), anim_fire
+   (= strike/spit/gore moment; ranged effects are vfx overlays, never baked),
+   anim_death_fall, anim_death_slump. Keeper files:
+   `art/characters/anim/<char>-anim-<state>_vN.png` + `_rgba` (isnet matte).
+5. **Repo writes**: commit only your character's files; append (never rewrite)
+   asset-log.csv; after keepers land run `art/tools/build_anim_frames.py`
+   then `cp art/characters/cards/<char>/anim_* client/public/art/characters/cards/<char>/`
+   and `cp art/characters/cards/manifest.json client/public/art/characters/cards/`.
+   Pull/rebase before committing — other agents append the same ledger.
+6. Quadrupeds (ravager, burrower, bull_behemoth): walk_a/b = gallop/trot
+   phases (front-legs-gathered vs extended); ready = crouch/wind-up;
+   fire = lunge/gore/spit strike.
