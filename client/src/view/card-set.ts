@@ -246,7 +246,8 @@ export class ReliefCardMeshes {
     // alpha must come from opacityTexture: with disableLighting the diffuse
     // sampler is skipped entirely, so alpha-from-diffuse discards every pixel
     mat.opacityTexture = (base.material as PBRMaterial).albedoTexture;
-    mat.transparencyMode = Material.MATERIAL_ALPHABLEND;
+    mat.transparencyMode = Material.MATERIAL_ALPHATESTANDBLEND;
+    mat.alphaCutOff = Math.max(0.45, alphaCutOff); // cut the soft matte fringe (glowing-pane bug)
     mat.alpha = 0.6;
     mat.disableLighting = true;
     mat.emissiveColor = tint.scale(1.5); // unlit through dark geometry — needs the push to read
@@ -274,7 +275,11 @@ export class ReliefCardMeshes {
     const mesh = base.clone(`cardrim_master_${key}`); // shares displaced geometry
     const mat = new StandardMaterial(`cardrim_${key}`, this.scene);
     mat.opacityTexture = (base.material as PBRMaterial).albedoTexture;
-    mat.transparencyMode = Material.MATERIAL_ALPHABLEND;
+    // ALPHATEST first: the painting keeps faint low-alpha fringe around the
+    // figure (soft matte edges) — pure blending renders that as a glowing
+    // card-shaped pane. Test at the card's own cutoff, then blend the rest.
+    mat.transparencyMode = Material.MATERIAL_ALPHATESTANDBLEND;
+    mat.alphaCutOff = Math.max(0.45, alphaCutOff);
     mat.alpha = 0.4;
     mat.disableLighting = true;
     mat.emissiveColor = tint;
