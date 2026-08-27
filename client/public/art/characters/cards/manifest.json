@@ -753,6 +753,144 @@
       "N": "back",
       "NE": "back",
       "NW": "back_mirror"
+    },
+    "anim_death_fall": {
+      "feet_y": 892,
+      "bbox": [
+        293,
+        209,
+        909,
+        897
+      ],
+      "px_height": 689,
+      "source": "characters/anim/sawbones-anim-death-fall_v2_rgba.png"
+    },
+    "anim_death_fall_mirror": {
+      "feet_y": 892,
+      "bbox": [
+        114,
+        209,
+        730,
+        897
+      ],
+      "px_height": 689,
+      "source": "characters/anim/sawbones-anim-death-fall_v2_rgba.png",
+      "mirrored_from": "anim_death_fall"
+    },
+    "anim_death_slump": {
+      "feet_y": 959,
+      "bbox": [
+        140,
+        63,
+        1009,
+        961
+      ],
+      "px_height": 899,
+      "source": "characters/anim/sawbones-anim-death-slump_v3_rgba.png"
+    },
+    "anim_death_slump_mirror": {
+      "feet_y": 959,
+      "bbox": [
+        14,
+        63,
+        883,
+        961
+      ],
+      "px_height": 899,
+      "source": "characters/anim/sawbones-anim-death-slump_v3_rgba.png",
+      "mirrored_from": "anim_death_slump"
+    },
+    "anim_fire": {
+      "feet_y": 994,
+      "bbox": [
+        17,
+        126,
+        993,
+        995
+      ],
+      "px_height": 870,
+      "source": "characters/anim/sawbones-anim-fire_v1_rgba.png"
+    },
+    "anim_fire_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        30,
+        126,
+        1006,
+        995
+      ],
+      "px_height": 870,
+      "source": "characters/anim/sawbones-anim-fire_v1_rgba.png",
+      "mirrored_from": "anim_fire"
+    },
+    "anim_ready": {
+      "feet_y": 994,
+      "bbox": [
+        97,
+        162,
+        964,
+        997
+      ],
+      "px_height": 836,
+      "source": "characters/anim/sawbones-anim-ready_v1_rgba.png"
+    },
+    "anim_ready_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        59,
+        162,
+        926,
+        997
+      ],
+      "px_height": 836,
+      "source": "characters/anim/sawbones-anim-ready_v1_rgba.png",
+      "mirrored_from": "anim_ready"
+    },
+    "anim_walk_a": {
+      "feet_y": 994,
+      "bbox": [
+        2,
+        126,
+        1017,
+        995
+      ],
+      "px_height": 870,
+      "source": "characters/anim/sawbones-anim-walk-a_v1_rgba.png"
+    },
+    "anim_walk_a_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        6,
+        126,
+        1021,
+        995
+      ],
+      "px_height": 870,
+      "source": "characters/anim/sawbones-anim-walk-a_v1_rgba.png",
+      "mirrored_from": "anim_walk_a"
+    },
+    "anim_walk_b": {
+      "feet_y": 994,
+      "bbox": [
+        12,
+        143,
+        841,
+        998
+      ],
+      "px_height": 856,
+      "source": "characters/anim/sawbones-anim-walk-b_v6_rgba.png"
+    },
+    "anim_walk_b_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        182,
+        143,
+        1011,
+        998
+      ],
+      "px_height": 856,
+      "source": "characters/anim/sawbones-anim-walk-b_v6_rgba.png",
+      "mirrored_from": "anim_walk_b"
     }
   },
   "shambler": {
