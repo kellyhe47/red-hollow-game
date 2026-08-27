@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "G-018",
   "name": "lasso-slow-applied",
-  "why": "A lasso hit on a Ravager (base speed 5.0) halves its speed to 2.5 and records expiry 3.0s out.",
+  "why": "A lasso hit on a Ravager (base speed 5.0) halves its speed to 2.5 and records expiry 5.0s out. The rank-1 duration was raised 3.0s -> 5.0s on 2026-08-27 (owner directive); the throw also ropes up to 3 monsters down the aim line, which the multi-target cast path covers \u2014 this fixture pins the single-target primitive.",
   "covers": [
     "B-011"
   ],
@@ -29,7 +29,7 @@
     "preexisting_state": {},
     "configuration": {
       "lasso_slow_multiplier": 0.5,
-      "lasso_duration_seconds": 3.0
+      "lasso_duration_seconds": 5.0
     },
     "clock": {
       "as_of": "2026-08-24T00:00:00Z",
@@ -47,7 +47,7 @@
       "result": {
         "target_id": "m4",
         "speed_after": 2.5,
-        "slow_expires_at": 13.0
+        "slow_expires_at": 15.0
       },
       "state_changes": [
         {
@@ -63,7 +63,7 @@
           "to": [
             {
               "type": "lasso_slow",
-              "expires_at": 13.0
+              "expires_at": 15.0
             }
           ]
         }

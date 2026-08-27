@@ -18,7 +18,7 @@ import glob, json, os, re, sys
 import numpy as np
 from PIL import Image, ImageFilter
 
-from card_relief import load_depth, relief_maps
+from card_relief import form_shade, load_depth, relief_maps
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "characters")
 OUT = os.path.join(ROOT, "cards")
@@ -76,7 +76,11 @@ def condition(path, out_png, out_normal):
     hdisp, (R, G, B) = relief_maps(arr, depth)
     nrm = np.stack([R, G, B, a], -1).astype(np.uint8)   # alpha mirrors the card
 
-    Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)).save(out_png)
+    # Bake depth-derived form shading into the card itself — the self-lit
+    # card contract leaves scene lights almost no shading authority, so the
+    # volume has to live in the painting (card_relief.form_shade).
+    shaded = form_shade(arr, depth) if depth is not None else arr
+    Image.fromarray(np.clip(shaded, 0, 255).astype(np.uint8)).save(out_png)
     Image.fromarray(nrm).save(out_normal)
     Image.fromarray(hdisp.astype(np.uint8)).save(out_png.replace('.png', '_height.png'))
     return {"feet_y": fy, "bbox": [x0, y0, x1, y1], "px_height": int(y1 - y0 + 1)}

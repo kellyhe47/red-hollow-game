@@ -2,7 +2,7 @@
 // Screen models render FROM the snapshot/authority and route actions back
 // through callbacks — no game rules live here (T-10 invariant).
 
-import { HEROES, PLACEABLES, COLONY_MAP, xpThresholdForLevel } from '@red-hollow/sim';
+import { HEROES, PLACEABLES, COLONY_MAP, DEFAULT_CONFIG, xpThresholdForLevel } from '@red-hollow/sim';
 import type { SimEvent, StateSnapshot } from '@red-hollow/sim';
 import type { LeaderboardRow, LobbyView } from '../authority/authority.js';
 
@@ -39,7 +39,7 @@ export interface UIFrame {
 
 const CLASS_INFO: Record<string, { name: string; desc: string; img: string }> = {
   gunslinger: { name: 'Gunslinger', desc: 'single-target DPS · every 4th shot crits', img: '/art/characters/gunslinger-portrait_v1_512.png' },
-  rancher: { name: 'Rancher', desc: 'shotgun + lasso slow · hits 2 targets', img: '/art/characters/rancher-portrait_v1_512.png' },
+  rancher: { name: 'Rancher', desc: 'shotgun + lasso slows up to 3 · hits 2 targets', img: '/art/characters/rancher-portrait_v1_512.png' },
   sawbones: { name: 'Sawbones', desc: 'melee tank · 30% damage reduction', img: '/art/characters/sawbones-portrait_v2_512.png' },
 };
 
@@ -116,6 +116,11 @@ export class UIController {
   levelupOpen = false;
   private ownSkillPoints = 0;
   private ownAbilities: { Q: number; E: number } = { Q: 0, E: 0 };
+  /** Allocation the picker cards were last built for. Rebuilding them every
+   * frame killed the click: the card under the cursor was replaced between
+   * mousedown and mouseup, so the browser fired `click` on the overlay
+   * instead of the card and nothing was ever spent (playtest bug). */
+  private levelupCardsKey = '';
   escOpen = false;
 
   constructor(
@@ -530,6 +535,7 @@ export class UIController {
     this.levelupOpen = next;
     this.levelupOverlay.style.display = this.levelupOpen ? '' : 'none';
     if (this.levelupOpen) this.renderLevelupCards(this.ownAbilities);
+    else this.levelupCardsKey = '';
   }
 
   private updateCombat(frame: UIFrame): void {
@@ -575,7 +581,9 @@ export class UIController {
       <div class="level-chip" style="position:relative"><b>${profile.level}</b>level${profile.skillPoints > 0 ? `<div class="sp-badge" data-badge>${profile.skillPoints}</div>` : ''}</div>`;
     this.selfBar.style.pointerEvents = 'auto';
     const badge = this.selfBar.querySelector('[data-badge]');
-    badge?.addEventListener('click', () => this.toggleLevelup());
+    // pointerdown, not click: the self-bar is rebuilt every frame, so the badge
+    // node never survives long enough to receive a click (same bug as the cards).
+    badge?.addEventListener('pointerdown', () => this.toggleLevelup());
 
     // death overlay
     if (!hero.alive && hero.respawnAt !== null) {
@@ -614,11 +622,17 @@ export class UIController {
   }
 
   private renderLevelupCards(abilities: { Q: number; E: number }): void {
+    // Cards are pure in the allocation — rebuild only when it changes, so the
+    // card the player is pressing survives the press (see levelupCardsKey).
+    const key = `${abilities.Q}:${abilities.E}`;
+    if (key === this.levelupCardsKey && this.levelupOverlay.childElementCount > 0) return;
+    this.levelupCardsKey = key;
+    const MAX_RANK = DEFAULT_CONFIG.maxAbilityRank;
     const cards: { choice: string; name: string; desc: string; enabled: boolean }[] = [
       { choice: 'unlock_Q', name: 'Unlock Q', desc: 'open the first ability', enabled: abilities.Q === 0 },
       { choice: 'unlock_E', name: 'Unlock E', desc: 'open the second ability', enabled: abilities.E === 0 },
-      { choice: 'rank_up_Q', name: 'Rank up Q', desc: `rank ${abilities.Q} → ${abilities.Q + 1} (+25%)`, enabled: abilities.Q >= 1 && abilities.Q < 3 },
-      { choice: 'rank_up_E', name: 'Rank up E', desc: `rank ${abilities.E} → ${abilities.E + 1} (+25%)`, enabled: abilities.E >= 1 && abilities.E < 3 },
+      { choice: 'rank_up_Q', name: 'Rank up Q', desc: `rank ${abilities.Q} → ${abilities.Q + 1} (+25%)`, enabled: abilities.Q >= 1 && abilities.Q < MAX_RANK },
+      { choice: 'rank_up_E', name: 'Rank up E', desc: `rank ${abilities.E} → ${abilities.E + 1} (+25%)`, enabled: abilities.E >= 1 && abilities.E < MAX_RANK },
     ];
     this.levelupOverlay.innerHTML = '';
     for (const c of cards) {

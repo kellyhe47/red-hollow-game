@@ -104,6 +104,35 @@ describe('building collision — ability displacement', () => {
     expect(insideAnyHotspot(hero.pos)).toBe(false);
     expect(insideAnyHotspot(m.pos)).toBe(false);
   });
+
+  it('stampede damages and shoves every monster in the charge corridor, not just one on the ray', () => {
+    const { sim } = combatSim();
+    const hero = sim.state.heroes.get('p1')!;
+    hero.heroClass = 'rancher';
+    hero.abilities.E = 1;
+    hero.pos = [0, -20]; // open ground, charging north-east-ish along +x
+    const monsters = [...sim.state.monsters.values()].slice(0, 5);
+    // Three bodies spread across the corridor and along it; one wide of it; one
+    // past the 6-unit dash. A ray of half-width 0.9 would clip only the first.
+    monsters[0]!.pos = [2, -20]; // dead centre
+    monsters[1]!.pos = [3, -21.4]; // 1.4 wide — inside the 1.8 corridor
+    monsters[2]!.pos = [5, -18.8]; // 1.2 wide, near the end of the dash
+    monsters[3]!.pos = [3, -16]; // 4 units wide — outside the corridor
+    monsters[4]!.pos = [12, -20]; // straight ahead but twice the dash distance
+    for (const m of monsters) m.hp = m.maxHp;
+    const before = monsters.map((m) => ({ hp: m.hp, x: m.pos[0] }));
+
+    sim.castAbility({ casterId: 'p1', slot: 'E', aimDir: [1, 0], entitiesOnLine: [] });
+
+    for (const i of [0, 1, 2]) {
+      expect(monsters[i]!.hp).toBeLessThan(before[i]!.hp); // took the charge
+      expect(monsters[i]!.pos[0]).toBeGreaterThan(before[i]!.x); // and the shove
+    }
+    for (const i of [3, 4]) {
+      expect(monsters[i]!.hp).toBe(before[i]!.hp);
+      expect(monsters[i]!.pos[0]).toBe(before[i]!.x);
+    }
+  });
 });
 
 describe('unit collision — creatures never cross through each other', () => {

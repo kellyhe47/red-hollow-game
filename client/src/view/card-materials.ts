@@ -36,8 +36,12 @@ export const CARD_ALPHA_CUTOFF = 0.35;
 /** Minimum cutoff for any BLENDED card pass — cuts the soft matte fringe
  * before blending (the glowing-pane bug). Never blend below this. */
 export const FRINGE_ALPHA_CUTOFF = 0.45;
-/** Self-lit floor: painted colors read everywhere, lanterns add on top. */
-const EMISSIVE_FLOOR = new Color3(0.58, 0.55, 0.51);
+/** Self-lit floor: painted colors read everywhere, lanterns add on top.
+ * Lowered from 0.58 once the cards started carrying baked depth-derived AO
+ * (art/tools/card_relief.py form_shade): at 0.58 the floor plus the lantern
+ * rig pushed the figure past clipping, flattening its own baked form into a
+ * pale sticker. The floor now only has to keep an unlit card readable. */
+const EMISSIVE_FLOOR = new Color3(0.72, 0.68, 0.63);
 /** Hit-flash white (R-64 feel hook). */
 const HIT_FLASH = new Color3(1.4, 1.25, 1.05);
 /** Legacy flat-billboard fallbacks are fully unlit — this warm near-white IS
@@ -75,7 +79,7 @@ export function reliefCardMaterial(
     undefined, undefined, undefined, undefined,
     () => { /* missing normal: flat-lit relief, never blocks */ },
   );
-  bump.level = 1.1; // relief reads without lantern hotspots clipping to yellow
+  bump.level = 1.6; // relief reads without lantern hotspots clipping to yellow
   mat.bumpTexture = bump;
   mat.metallic = 0;
   mat.roughness = 1;
@@ -83,7 +87,7 @@ export function reliefCardMaterial(
   // Full-strength point lanterns on steep relief normals clipped to pure
   // yellow chunks (the bleed bug's final form) — halve direct light and kill
   // the residual dielectric specular sparkle.
-  mat.directIntensity = 0.5;
+  mat.directIntensity = 0.45;
   mat.specularIntensity = 0.1;
   mat.maxSimultaneousLights = 8; // hero lanterns must win light slots (default 4 drops them)
   mat.backFaceCulling = false;

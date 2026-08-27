@@ -92,11 +92,11 @@ Combat feel is modeled on League of Legends (`[decided]` DEC-016): cooldown-gate
 | Class | HP | Basic (SPACE) | Q | E | Passive |
 |---|---|---|---|---|---|
 | Gunslinger | 120 | long-range shot, 30 dmg | Fan the Hammer: 6-shot burst | Deadeye: piercing line skillshot | every 4th basic crits ×2 |
-| Rancher | 130 | cone shotgun, 6×5 pellets | Lasso: 50% slow, 3.0s (G-018/G-019) | Stampede: dash + knockback | basics hit up to 2 targets |
-| Sawbones | 220 | melee cleave, 45 dmg | Whirl: AoE spin | Bulwark: 60% DR for 2s | **flat 30% damage reduction** (G-020) |
+| Rancher | 130 | cone shotgun, 6×5 pellets | Lasso: 50% slow, 5.0s, up to 3 targets (G-018/G-019) | Stampede: dash; damage + knockback to everything in the charge corridor | basics hit up to 2 targets |
+| Sawbones | 220 | melee cleave, 45 dmg | Whirl: AoE spin | Bulwark: 60% DR for 4s | **flat 30% damage reduction** (G-020) |
 
   Kit numbers beyond fixture-locked values are `[decided]`, config-tunable. Q/E are locked until unlocked with skill points (R-42); at match start each hero applies the **saved ability allocations from the player's account profile** (R-43), so veteran accounts begin with previously unlocked abilities and fresh accounts begin basic-attack-only.
-- **R-32** `[decided]` Ability cooldowns: Q 8s, E 20s (per class tuning allowed). Rank-ups (max 3) improve numbers ~+25%/rank.
+- **R-32** `[decided]` Ability cooldowns: Q 8s, E 20s (per class tuning allowed). Rank-ups (max 5, revised 2026-08-27 from 3) improve numbers ~+25%/rank — a rank-5 ability is 2x its rank-1 numbers.
 - **R-33** `[decided]` DEC-010 — Hero at 0 HP dies instantly and **respawns at the team spawn at full HP after 10s** (G-021); dead heroes are untargetable and spectate a living ally. All heroes dead ≠ defeat — monsters keep attacking civilians (R-02 is the only loss rule).
 - **R-34** `[decided]` Heroes have no mana; cooldowns are the only cast limit.
 - **R-35** `[decided]` Out-of-combat regen: 2 HP/s after 5s untouched; Med Station stacks.
@@ -106,7 +106,7 @@ Combat feel is modeled on League of Legends (`[decided]` DEC-016): cooldown-gate
 
 - **R-40** `[decided]` DEC-012 — Kills grant **XP equal to the monster's bounty to the killing player only**. Turret kills credit the placer `[decided]`.
 - **R-41** `[decided]` DEC-013 — **Lifetime XP never resets** — not per wave, not per match. Level L requires cumulative XP `125·(L-1) + 25·(L-1)·(L-2)/2` (level 2 at 125, 3 at 275, 4 at 450, 5 at 650 …) — revised 2026-08-27 from the original `100·L·(L-1)/2`, whose per-level cost grew 100/200/300/400 and stretched later levels to 20-30 kills apiece. Per-level cost now grows 125/150/175/200, which against the bounty table is **a level roughly every 13-15 kills** at every level, first level-up landing in wave 2-3. The visible bar shows progress within the current level (G-023/G-024).
-- **R-42** `[decided]` DEC-014 — Each level-up grants **1 skill point**. Player freely chooses: unlock Q, unlock E, or rank up an unlocked ability (max rank 3) (G-025); spend with no points is server-rejected (G-026). Points may be banked.
+- **R-42** `[decided]` DEC-014 — Each level-up grants **1 skill point**. Player freely chooses: unlock Q, unlock E, or rank up an unlocked ability (max rank 5) (G-025); spend with no points is server-rejected (G-026). Points may be banked.
 - **R-43** `[decided]` DEC-015 — **Account progression is persistent server-side**, keyed by account id: lifetime XP, level, skill points, ability allocations per class. Profile saves at each level-up and match end (G-023/G-024 pin save timing).
 - **R-44** `[decided]` v1 account = callsign string entered on the Title screen (S1), no password/auth (trust-based; fine for a week-8 project). Profile store = server-local SQLite or JSON keyed by callsign. **Consequence accepted:** veterans start matches with abilities already unlocked; PvE co-op tolerates power gaps.
 - **R-45** `[decided]` DEC-028 + DEC-029 — Persistent global **leaderboard**, server-side beside the profile store, **shared by solo and party runs**. Each defeat records one **run entry**: a party-chosen display name, the member callsigns (sorted), and the wave reached (G-031). The **party name is entered on the Defeat screen** (host edits a prefilled default — solo: the callsign; party: the joined callsigns; confirming, or a 20s timeout, submits; 1–24 chars, trimmed; trust-based like R-44). Ranking sorts by wave reached descending, ties alphabetically by name; every run is its own entry (no per-callsign dedupe). S7 shows the ranked runs with members; rows containing your callsign are highlighted and your best run is badged. Shown on the Defeat screen (nearby ranks + your run) and browsable from Title (S7).
@@ -126,7 +126,7 @@ Authoritative sketch: `docs/ui-wireframes.html` (S1–S7 + cross-cutting states)
 
 - **R-60** `[decided]` Screens: Title/Join with callsign entry (S1) → Lobby with class pick + ready (S2) → Planning (S3) → Combat (S4) → Wave interstitial (S5) → Defeat with leaderboard (S6) → full Leaderboard (S7, also reachable from Title). All states listed in the wireframe file are requirements, including: bad join code error, greyed unaffordable shop items, dead-hero spectate overlay, civilians-lost toast + red flash, lost-hotspot marking.
 - **R-61** `[decided]` Persistent HUD (combat): wave n (endless — no cap shown), monsters remaining, per-hotspot civilian counts, shared scrip, own HP/cooldowns/XP/level, unspent-skill-point badge plus a "press N" prompt while points are unspent; a level-up raises a centre banner naming the key.
-- **R-62** `[decided]` Level-up choice UI is a **non-blocking overlay** (hotkey L or badge click); the sim never pauses for it.
+- **R-62** `[decided]` Level-up choice UI is a **non-blocking overlay** (hotkey **N** or badge click — see R-30); the sim never pauses for it, and the overlay is available in both the planning and combat phases, since a point banked mid-wave is usually spent in the planning phase that follows.
 - **R-63** `[decided]` Planning UI: shop bar with ghost-preview placement, sell-on-click (50% tooltip), active entry points pulse red, ready 2/4 indicator + timer.
 - **R-64** `[decided]` Feel targets: basic attacks land with hit-flash + knockback nudge; wave start/end stingers; western-twang UI audio (UI/feel; sits with DEC-026 western wear on colony forms). (Not fixture-testable; playtest criteria.)
 
@@ -148,7 +148,7 @@ Authoritative sketch: `docs/ui-wireframes.html` (S1–S7 + cross-cutting states)
 | DEC-005 | Shared scrip pool + kill bounties + full carryover |
 | DEC-006 | 60s planning timer + all-ready early start |
 | DEC-007 | 5-monster roster |
-| DEC-008 | Lasso = 50% slow, 3s |
+| DEC-008 | Lasso = 50% slow; 5s at rank 1 and ropes up to 3 targets (revised 2026-08-27 from 3s / single target) |
 | DEC-009 | Sawbones = 30% flat damage reduction |
 | DEC-010 | Instant 10s-timer respawn (owner chose over downed/revive) |
 | DEC-011 | Sell placeables at 50% during planning |

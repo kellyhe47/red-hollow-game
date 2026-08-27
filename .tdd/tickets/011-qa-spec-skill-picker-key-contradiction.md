@@ -1,7 +1,7 @@
 ---
 id: 011
 title: Spec contradiction — skill picker hotkey is N (R-30) or L (R-62 / wireframe S4)
-status: pending
+status: resolved
 source: qa
 severity: P3
 requirements: [R-30, R-61, R-62]
@@ -21,3 +21,9 @@ occurred and neither key could be exercised against a real picker.
 
 ## Expected
 An owner call on the key, then one consistent value across R-30, R-61, R-62 and the wireframe.
+
+## Resolution (owner call, 2026-08-27)
+The key is **N**. R-62 and the S4 wireframe note were the stale ones (they predated the
+2026-08-27 rebind) and now read N, matching R-30/DEC-017, R-61, and `client/src/input/input.ts`.
+The picker was also genuinely broken at the time this was filed — it was parented to the combat
+screen, so it rendered nothing during planning — fixed the same day; it now overlays both phases.

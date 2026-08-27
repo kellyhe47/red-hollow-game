@@ -53,6 +53,8 @@ export interface AbilitySpec {
   damageReduction?: number;
   durationSeconds?: number;
   range?: number;
+  /** Lasso: how many monsters one throw ropes (owner directive 2026-08-27). */
+  maxTargets?: number;
 }
 
 export const HEROES: Record<HeroClass, HeroSpec> = {
@@ -83,8 +85,8 @@ export const HEROES: Record<HeroClass, HeroSpec> = {
     rankMultiplier: 0.25,
     passive: { basicMaxTargets: 2 },
     abilities: {
-      Q: { name: 'lasso', slowMultiplier: 0.5, slowDurationSeconds: 3.0, range: 9 },
-      E: { name: 'stampede', damage: 30, dashDistance: 6, knockback: 3 },
+      Q: { name: 'lasso', slowMultiplier: 0.5, slowDurationSeconds: 5.0, range: 9, maxTargets: 3 },
+      E: { name: 'stampede', damage: 30, dashDistance: 6, knockback: 3, radius: 1.8 },
     },
   },
   sawbones: {
@@ -99,7 +101,7 @@ export const HEROES: Record<HeroClass, HeroSpec> = {
     passive: { damageReduction: 0.3 },
     abilities: {
       Q: { name: 'whirl', damage: 35, radius: 3.5 },
-      E: { name: 'bulwark', damageReduction: 0.6, durationSeconds: 2.0 },
+      E: { name: 'bulwark', damageReduction: 0.6, durationSeconds: 4.0 },
     },
   },
 };

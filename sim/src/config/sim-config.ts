@@ -14,6 +14,9 @@ export interface SimConfig {
   spawnBatchIntervalSeconds: number;
   heroRegenPerSecond: number;
   heroRegenDelaySeconds: number;
+  /** Rank cap per ability. 5 at +25%/rank means a maxed ability hits for 2x
+   * its rank-1 damage, and skill points keep buying power deep into a run
+   * (10 points to max both abilities) instead of running dry at level 7. */
   maxAbilityRank: number;
   /** Level 2 costs this much XP; every later level costs this plus the ramp
    * (DEC-013, revised 2026-08-27 — see xpThresholdForLevel). */
@@ -36,7 +39,7 @@ export const DEFAULT_CONFIG: SimConfig = {
   spawnBatchIntervalSeconds: 7,
   heroRegenPerSecond: 2,
   heroRegenDelaySeconds: 5,
-  maxAbilityRank: 3,
+  maxAbilityRank: 5,
   levelCurveBaseXp: 125,
   levelCurveRampXp: 25,
   partyNameMaxLength: 24,

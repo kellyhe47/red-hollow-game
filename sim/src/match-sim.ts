@@ -1469,8 +1469,19 @@ export class MatchSim {
         break;
       }
       case 'lasso': {
-        const m = req.targetId ? st.monsters.get(req.targetId) : firstLivingOnLine();
-        if (m?.alive) this.applyLassoTo(rec, m, rankMult);
+        // One throw ropes several bodies (owner directive 2026-08-27): the
+        // aimed monster first, then down the aim line to the target cap.
+        // `applyAbility` stays the single-target primitive G-018 pins.
+        const max = ability.maxTargets ?? 1;
+        const roped: MonsterState[] = [];
+        const direct = req.targetId ? st.monsters.get(req.targetId) : undefined;
+        if (direct?.alive) roped.push(direct);
+        for (const id of line) {
+          if (roped.length >= max) break;
+          const m = st.monsters.get(id);
+          if (m?.alive && !roped.includes(m)) roped.push(m);
+        }
+        for (const m of roped) this.applyLassoTo(rec, m, rankMult);
         break;
       }
       case 'stampede': {
@@ -1480,20 +1491,39 @@ export class MatchSim {
         const uy = dir[1] / len;
         const dash = ability.dashDistance ?? 6;
         const [hx, hy] = COLONY_MAP.halfExtents;
+        const from: Vec2 = [hero.pos[0], hero.pos[1]];
         const dashed = this.sweepAgainstBuildings(
-          hero.pos,
-          [hero.pos[0] + ux * dash, hero.pos[1] + uy * dash],
+          from,
+          [from[0] + ux * dash, from[1] + uy * dash],
           HEROES[hero.heroClass].radius,
         );
         hero.pos = [
           Math.max(-hx, Math.min(hx, dashed[0])),
           Math.max(-hy, Math.min(hy, dashed[1])),
         ];
+
+        // A charge is a body, not a ray (owner directive 2026-08-27): everything
+        // in the corridor actually run through takes the hit and the shove — the
+        // swept span is the distance the dash TRAVELLED, so a charge stopped
+        // short by a wall cannot hit what is beyond it. Computed here, from sim
+        // state, the same way whirl picks its AoE — `line` is a 16-unit aim ray
+        // and describes neither the width nor the length of a stampede.
+        const halfWidth = ability.radius ?? 1.8;
+        const travelled = Math.hypot(hero.pos[0] - from[0], hero.pos[1] - from[1]);
         const dmg = Math.round((ability.damage ?? 30) * rankMult);
         const kb = ability.knockback ?? 3;
-        for (const id of line) {
-          const m = st.monsters.get(id);
-          if (!m?.alive) continue;
+        const caught = [...st.monsters.values()]
+          .filter((m) => {
+            if (!m.alive) return false;
+            const dx = m.pos[0] - from[0];
+            const dy = m.pos[1] - from[1];
+            const along = dx * ux + dy * uy;
+            if (along < -halfWidth || along > travelled + halfWidth) return false;
+            const lateral = Math.abs(dx * uy - dy * ux);
+            return lateral <= halfWidth + MONSTERS[m.type].radius;
+          })
+          .sort((a, b) => (a.id < b.id ? -1 : 1));
+        for (const m of caught) {
           creditAndDamage(m, dmg);
           if (m.alive) {
             m.pos = this.sweepAgainstBuildings(

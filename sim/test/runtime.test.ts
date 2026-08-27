@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   COLONY_MAP,
+  DEFAULT_CONFIG,
   HEROES,
   MONSTERS,
   MatchHost,
@@ -204,19 +205,22 @@ describe('T-08 ability gating', () => {
     expect(sim.castAbility({ casterId: 'p1', slot: 'Q' }).result).toMatchObject({ accepted: true });
   });
 
-  it('rank-ups cap at 3 and rejections change nothing (R-32/R-42)', () => {
+  it('rank-ups cap at the configured max and rejections change nothing (R-32/R-42)', () => {
+    const max = DEFAULT_CONFIG.maxAbilityRank;
     const sim = rancherSim();
     const profile = sim.state.profiles.get('acct_doc')!;
-    profile.skillPoints = 5;
-    expect(sim.spendSkillPoint({ accountId: 'acct_doc', heroId: 'p1', choice: 'rank_up_Q' }).result)
-      .toMatchObject({ accepted: true });
-    expect(sim.spendSkillPoint({ accountId: 'acct_doc', heroId: 'p1', choice: 'rank_up_Q' }).result)
-      .toMatchObject({ accepted: true });
-    expect(profile.abilities.Q).toBe(3);
-    const rejected = sim.spendSkillPoint({ accountId: 'acct_doc', heroId: 'p1', choice: 'rank_up_Q' });
-    expect(rejected.result).toMatchObject({ accepted: false, rejection_reason: 'max_rank' });
-    expect(profile.abilities.Q).toBe(3);
-    expect(profile.skillPoints).toBe(3);
+    const budget = max + 1; // enough to climb from rank 1 and still have one left over
+    profile.skillPoints = budget;
+    const rankUp = (): Record<string, unknown> =>
+      sim.spendSkillPoint({ accountId: 'acct_doc', heroId: 'p1', choice: 'rank_up_Q' }).result;
+
+    // Starts at rank 1 (saved allocation), so max-1 rank-ups reach the cap.
+    for (let r = 2; r <= max; r++) expect(rankUp()).toMatchObject({ accepted: true });
+    expect(profile.abilities.Q).toBe(max);
+
+    expect(rankUp()).toMatchObject({ accepted: false, rejection_reason: 'max_rank' });
+    expect(profile.abilities.Q).toBe(max);
+    expect(profile.skillPoints).toBe(budget - (max - 1));
   });
 
   it('saved allocations apply at match start (R-31 + R-43)', () => {

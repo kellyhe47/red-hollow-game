@@ -46,12 +46,22 @@ const ANIM_VIEWS = [
 ];
 /** Sectors whose facing views are the mirrored paintings — anim frames follow. */
 const MIRROR_SECTORS = new Set(['SW', 'W', 'NW']);
+/** X-ray twins draw BEFORE the character cards, so the depth buffer they
+ * test against holds only world geometry. That is the whole point of the
+ * pass — "show me the figure the saloon is hiding" — and drawing them in the
+ * same group as the cards broke it: a twin's depth-GREATER test also passed
+ * against its own card's displaced shell and against every neighbouring
+ * character, painting ember-red blobs over a clump of monsters (the bleed
+ * bug's real cause; it got worse once the shells carried real depth relief).
+ * Separate groups make character-vs-character occlusion invisible to the
+ * twins by construction, instead of relying on a nudge to out-depth a shell
+ * whose bulge is five times bigger than the nudge. */
+const CARD_XRAY_GROUP = 1;
 /** Cards draw after the world (depth kept, so buildings still occlude) —
  * ground marker rings render beneath characters instead of slicing yellow
  * arcs across their tilted-back upper bodies. */
-const CARD_RENDER_GROUP = 1;
-/** X-ray twins sit this far toward the camera (tilt-local -z) so they never
- * out-depth their own card's displaced shell (see silhouetteMaster). */
+const CARD_RENDER_GROUP = 2;
+/** Residual nudge toward the camera; the group split does the real work. */
 const SIL_CAMERA_NUDGE = -0.1;
 const DEATH_FALL_S = 0.28;   // fall frame, then slump
 const DEATH_FADE_START_S = 1.0;
@@ -124,6 +134,7 @@ export class MatchViewBinder {
     this.library = new CardLibrary(scene);
     this.props = new PropCardLibrary(scene);
     this.reliefs = new ReliefCardMeshes(scene, this.library);
+    scene.setRenderingAutoClearDepthStencil(CARD_XRAY_GROUP, false);
     scene.setRenderingAutoClearDepthStencil(CARD_RENDER_GROUP, false);
   }
 
@@ -198,7 +209,7 @@ export class MatchViewBinder {
       if (silMaster) {
         const sil = silMaster.clone(`cardsilclone_${id}_${viewName}`);
         sil.parent = tilt;
-        sil.renderingGroupId = CARD_RENDER_GROUP;
+        sil.renderingGroupId = CARD_XRAY_GROUP;
         sil.position.y = clone.position.y;
         sil.position.z = SIL_CAMERA_NUDGE;
         sil.setEnabled(false);
@@ -237,7 +248,7 @@ export class MatchViewBinder {
         if (silMaster) {
           const sil = silMaster.clone(`cardsilclone_${id}_${viewName}`);
           sil.parent = tilt;
-          sil.renderingGroupId = CARD_RENDER_GROUP;
+          sil.renderingGroupId = CARD_XRAY_GROUP;
           sil.scaling.setAll(k);
           sil.position.y = clone.position.y;
           sil.position.z = SIL_CAMERA_NUDGE;
