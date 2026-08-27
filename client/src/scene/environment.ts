@@ -134,7 +134,6 @@ interface ClusterOpts {
   /** Street-level dressing: lintel base, awning, depot door. */
   street: boolean;
   windowChance: number;
-  roofClutter: StandardMaterial[] | null;
 }
 
 interface ClusterResult {
@@ -242,16 +241,9 @@ function buildCluster(
     }
   }
 
-  // roofline clutter cards on some flat roofs
-  if (o.roofClutter && rand() < 0.5) {
-    const cardMat = o.roofClutter[Math.floor(rand() * o.roofClutter.length)]!;
-    const card = MeshBuilder.CreatePlane(`${o.prefix}_clutter`, { width: 1.5, height: 1.5 }, scene);
-    card.position.set(o.cx + ox, topY + 0.72, o.cz + oz);
-    card.billboardMode = 2; // BILLBOARDMODE_Y — roof prop card
-    card.material = cardMat;
-    card.isPickable = false;
-    meshes.push(card);
-  }
+  // (roofline clutter cards removed, owner 2026-08-26: barrels/lanterns on
+  // roofs made no sense — barrels now stand at street level, see barrel
+  // standees in buildEnvironment)
 
   return { meshes, topY, topW: w, topX: o.cx + ox, topZ: o.cz + oz, topRot: rot };
 }
@@ -479,20 +471,45 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     windowStripMats.push(m);
   }
 
-  // roof clutter cards from existing prop paintings
-  const roofClutterMats: StandardMaterial[] = [];
-  for (const prop of ['barrel-cluster_v1_1024', 'antenna-mast_v2_1024']) {
-    const m = new StandardMaterial(`mat_roofclutter_${prop}`, scene);
-    const t = tryTexture(scene, `/art/props/${prop}.png`);
-    if (t) {
-      t.hasAlpha = true;
-      m.diffuseTexture = t;
-      m.useAlphaFromDiffuseTexture = true;
-    }
-    m.specularColor = Color3.Black();
-    m.backFaceCulling = false;
-    roofClutterMats.push(m);
+  // Barrel-cluster standee material: cropped to the painting's bbox with its
+  // normal map, so street barrels sit feet-on-ground with lit relief
+  // (props-manifest.json: bbox [128,100,894,942], feet_y 941).
+  const barrelMat = new StandardMaterial('mat_barrel_standee', scene);
+  const barrelCrop = (t: Texture): void => {
+    t.hasAlpha = true;
+    t.uOffset = 128 / 1024;
+    t.uScale = (894 - 128) / 1024;
+    t.vOffset = 1 - 941 / 1024;
+    t.vScale = (941 - 100) / 1024;
+  };
+  const barrelTex = tryTexture(scene, '/art/props/barrel-cluster_v1_1024.png');
+  if (barrelTex) {
+    barrelCrop(barrelTex);
+    barrelMat.diffuseTexture = barrelTex;
+    barrelMat.useAlphaFromDiffuseTexture = true;
   }
+  const barrelBump = tryTexture(scene, '/art/props/barrel-cluster_v1_1024_normal.png');
+  if (barrelBump) {
+    barrelCrop(barrelBump);
+    barrelMat.bumpTexture = barrelBump;
+  }
+  barrelMat.specularColor = Color3.Black();
+  barrelMat.maxSimultaneousLights = 8;
+  barrelMat.backFaceCulling = false;
+  const BARREL_ASPECT = (894 - 128) / (941 - 100);
+  let barrelIdx = 0;
+  /** Feet-pivoted, back-tilted barrel standee at a building's street corner. */
+  const addBarrelStandee = (idx: number, x: number, z: number): void => {
+    const h = 0.85;
+    const plane = MeshBuilder.CreatePlane(`barrels_${idx}`, { width: h * BARREL_ASPECT, height: h }, scene);
+    plane.setPivotPoint(new Vector3(0, -h / 2, 0)); // pivot at the feet
+    plane.position.set(x, h / 2, z);
+    plane.rotation.y = Math.PI; // face the south camera
+    plane.rotation.x = -(Math.PI / 2 - (26 * Math.PI) / 180) * 0.7; // standee back-tilt
+    plane.material = barrelMat;
+    plane.isPickable = false;
+    plane.receiveShadows = true;
+  };
 
   const townshipMats: TownshipMats = {
     walls: [carvedA, carvedB, masonry, masonryB],
@@ -538,7 +555,6 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
       tiers: 3,
       street: true,
       windowChance: 1,
-      roofClutter: roofClutterMats,
     });
     const blocks: Mesh[] = [...cluster.meshes];
 
@@ -554,16 +570,16 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
       crossMat.maxSimultaneousLights = 8;
       const post = MeshBuilder.CreateBox(
         `hs_${hs.id}_cross_post`,
-        { width: 0.22, height: 2.3, depth: 0.22 },
+        { width: 0.16, height: 1.7, depth: 0.16 },
         scene,
       );
-      post.position.set(cluster.topX, cluster.topY + 1.15, cluster.topZ);
+      post.position.set(cluster.topX, cluster.topY + 0.85, cluster.topZ);
       const bar = MeshBuilder.CreateBox(
         `hs_${hs.id}_cross_bar`,
-        { width: 1.35, height: 0.24, depth: 0.24 },
+        { width: 1.0, height: 0.18, depth: 0.18 },
         scene,
       );
-      bar.position.set(cluster.topX, cluster.topY + 1.62, cluster.topZ);
+      bar.position.set(cluster.topX, cluster.topY + 1.2, cluster.topZ);
       for (const part of [post, bar]) {
         part.rotation.y = cluster.topRot;
         part.material = crossMat;
@@ -681,9 +697,18 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
       tiers: 1 + Math.floor(rand() * 2),
       street: rand() < 0.45,
       windowChance: 0.7,
-      roofClutter: roofClutterMats,
     });
     occluderGroups.push(clutter.meshes);
+    // barrels live at street level BESIDE homes (owner 2026-08-26) — never
+    // on roofs; tucked against a front corner, clear of the door line
+    if (rand() < 0.55) {
+      const side = rand() < 0.5 ? 1 : -1;
+      addBarrelStandee(
+        barrelIdx++,
+        ob.pos[0] + side * (ob.halfExtents[0] * 0.75),
+        ob.pos[1] - ob.halfExtents[1] - 0.55,
+      );
+    }
   }
 
   // Background skyline: tiered township clusters carved into the cavern rim,
@@ -706,8 +731,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
         tiers: 2 + Math.floor(rand() * 3),
         street: false,
         windowChance: 0.85,
-        roofClutter: roofClutterMats,
-      });
+        });
       bgClusters.push({ x, z, topY: result.topY });
     }
     // bridges between adjacent tall neighbours (background only, no gameplay)
@@ -774,9 +798,35 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   ];
   const postMat = new StandardMaterial('mat_post', scene);
   postMat.diffuseColor = hex('#2e2018');
-  const bulbMat = new StandardMaterial('mat_bulb', scene);
-  bulbMat.emissiveColor = hex(PALETTE.lanternAmber);
-  bulbMat.diffuseColor = Color3.Black();
+  // Painted lamp-head card (art/props/lantern-post_v2) dresses each post —
+  // the owner directive: the lantern painting details the lights we already
+  // have, it does not sit on roofs. Glass glows via a dim emissive of the
+  // same texture (black metal stays black); halo + point light unchanged.
+  const lampHeadMat = new StandardMaterial('mat_lamp_head', scene);
+  const lampCrop = (t: Texture): void => {
+    t.hasAlpha = true;
+    t.uOffset = 289 / 1024;
+    t.uScale = (731 - 289) / 1024;
+    t.vOffset = 1 - 1023 / 1024;
+    t.vScale = (1023 - 47) / 1024;
+  };
+  const lampTex = tryTexture(scene, '/art/props/lantern-post_v2_1024.png');
+  if (lampTex) {
+    lampCrop(lampTex);
+    lampHeadMat.diffuseTexture = lampTex;
+    lampHeadMat.useAlphaFromDiffuseTexture = true;
+    lampHeadMat.emissiveTexture = lampTex;
+    lampHeadMat.emissiveColor = new Color3(0.55, 0.48, 0.35);
+  }
+  const lampBump = tryTexture(scene, '/art/props/lantern-post_v2_1024_normal.png');
+  if (lampBump) {
+    lampCrop(lampBump);
+    lampHeadMat.bumpTexture = lampBump;
+  }
+  lampHeadMat.specularColor = Color3.Black();
+  lampHeadMat.maxSimultaneousLights = 8;
+  lampHeadMat.backFaceCulling = false;
+  const LAMP_ASPECT = (731 - 289) / (1023 - 47);
   const haloMat = new StandardMaterial('mat_lantern_halo', scene);
   const haloTex = tryTexture(scene, '/art/vfx/glow-soft_v1_256.png');
   if (haloTex) {
@@ -792,11 +842,13 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     const post = MeshBuilder.CreateCylinder(`post_${i}`, { diameter: 0.16, height: 3.4 }, scene);
     post.position.set(x, 1.7, z);
     post.material = postMat;
-    const bulb = MeshBuilder.CreateSphere(`bulb_${i}`, { diameter: 0.42 }, scene);
-    bulb.position.set(x, 3.5, z);
-    bulb.material = bulbMat;
+    const head = MeshBuilder.CreatePlane(`lamp_head_${i}`, { width: 1.9 * LAMP_ASPECT, height: 1.9 }, scene);
+    head.position.set(x, 3.25, z); // painted post stub overlaps the cylinder top
+    head.billboardMode = 2; // BILLBOARDMODE_Y
+    head.material = lampHeadMat;
+    head.isPickable = false;
     const halo = MeshBuilder.CreatePlane(`halo_${i}`, { size: 2.6 }, scene);
-    halo.position.set(x, 3.5, z);
+    halo.position.set(x, 3.3, z);
     halo.billboardMode = 7; // BILLBOARDMODE_ALL
     halo.material = haloMat;
     halo.isPickable = false;
