@@ -800,6 +800,29 @@
       "px_height": 891,
       "source": "characters/anim/rancher-anim-walk-b_v1_rgba.png",
       "mirrored_from": "anim_walk_b"
+    },
+    "anim_cast_e": {
+      "feet_y": 985,
+      "bbox": [
+        62,
+        48,
+        963,
+        987
+      ],
+      "px_height": 940,
+      "source": "characters/anim/rancher-anim-cast-e_v1_rgba.png"
+    },
+    "anim_cast_e_mirror": {
+      "feet_y": 985,
+      "bbox": [
+        60,
+        48,
+        961,
+        987
+      ],
+      "px_height": 940,
+      "source": "characters/anim/rancher-anim-cast-e_v1_rgba.png",
+      "mirrored_from": "anim_cast_e"
     }
   },
   "ravager": {
@@ -1236,6 +1259,52 @@
       "px_height": 856,
       "source": "characters/anim/sawbones-anim-walk-b_v6_rgba.png",
       "mirrored_from": "anim_walk_b"
+    },
+    "anim_cast_e": {
+      "feet_y": 994,
+      "bbox": [
+        17,
+        96,
+        1007,
+        995
+      ],
+      "px_height": 900,
+      "source": "characters/anim/sawbones-anim-cast-e_v1_rgba.png"
+    },
+    "anim_cast_e_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        16,
+        96,
+        1006,
+        995
+      ],
+      "px_height": 900,
+      "source": "characters/anim/sawbones-anim-cast-e_v1_rgba.png",
+      "mirrored_from": "anim_cast_e"
+    },
+    "anim_cast_q": {
+      "feet_y": 994,
+      "bbox": [
+        23,
+        96,
+        1002,
+        995
+      ],
+      "px_height": 900,
+      "source": "characters/anim/sawbones-anim-cast-q_v1_rgba.png"
+    },
+    "anim_cast_q_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        21,
+        96,
+        1000,
+        995
+      ],
+      "px_height": 900,
+      "source": "characters/anim/sawbones-anim-cast-q_v1_rgba.png",
+      "mirrored_from": "anim_cast_q"
     }
   },
   "shambler": {

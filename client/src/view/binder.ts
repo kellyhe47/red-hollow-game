@@ -42,6 +42,7 @@ const HERO_CHARACTERS = new Set(['gunslinger', 'rancher', 'sawbones']);
  * only uses what loaded and falls back to facing views + procedural motion. */
 const ANIM_VIEWS = [
   'anim_walk_a', 'anim_walk_b', 'anim_ready', 'anim_fire',
+  'anim_cast_q', 'anim_cast_e',
   'anim_death_fall', 'anim_death_slump',
 ];
 /** Sectors whose facing views are the mirrored paintings — anim frames follow. */
@@ -68,6 +69,7 @@ const DEATH_FADE_START_S = 1.0;
 const DEATH_FADE_S = 0.6;    // slump dissolves over this window
 const FIRE_HOLD_S = 0.12;    // fire frame per shot (punch() marks the shot)
 const READY_HOLD_S = 0.55;   // gun stays drawn this long after the last shot
+const CAST_HOLD_S = 0.45;    // ability pose per cast (cast() marks the cast)
 const STRIDE_HZ = 2.6;       // walk A/B alternation, matches the motion bob
 
 interface BoundView {
@@ -107,6 +109,9 @@ interface BoundView {
   punchDist: number;
   punchStart: number;
   punchDur: number;
+  // ability-cast pose (visual only): which slot's keyframe and when it fired
+  castSlot: 'Q' | 'E' | null;
+  castStart: number;
   // placeable standee state
   propSprite: string | null;
   propDamagedSprite: string | null;
@@ -286,6 +291,7 @@ export class MatchViewBinder {
       deathStart: null,
       legacyCard: false,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
+      castSlot: null, castStart: 0,
       propSprite: null,
       propDamagedSprite: null,
       propUsingDamaged: false,
@@ -392,6 +398,7 @@ export class MatchViewBinder {
       cardViews: null, cardSilhouettes: null, cardHeightPx: null,
       lastPos: null, animName: null, leanZ: 0, deathStart: null, legacyCard: false,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
+      castSlot: null, castStart: 0,
       propSprite: def.sprite,
       propDamagedSprite: def.damagedSprite ?? null,
       propUsingDamaged: false,
@@ -502,6 +509,7 @@ export class MatchViewBinder {
       cardSector: null, cardViewName: null, cardViews: null, cardSilhouettes: null, cardHeightPx: null,
       lastPos: null, animName: null, leanZ: 0, deathStart: null, legacyCard,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
+      castSlot: null, castStart: 0,
       propSprite: legacyPropSprite,
       propDamagedSprite: null,
       propUsingDamaged: false,
@@ -529,6 +537,16 @@ export class MatchViewBinder {
   flash(entityId: string, now: number): void {
     const view = this.views.get(entityId);
     if (view) view.flashUntil = now + 0.09;
+  }
+
+  /** Ability-cast pose hook: holds the slot's keyframe (anim_cast_q / anim_cast_e)
+   * for CAST_HOLD_S. The vfx sprite still carries the effect itself — the frame
+   * only puts the body in the pose (see art/vfx and 02-characters-agent.md). */
+  cast(entityId: string, now: number, slot: 'Q' | 'E'): void {
+    const view = this.views.get(entityId);
+    if (!view) return;
+    view.castSlot = slot;
+    view.castStart = now;
   }
 
   /** Attack-punch feel hook: nudges the card along `angle` (sim plane), peaking
@@ -690,8 +708,12 @@ export class MatchViewBinder {
             view.deathStart = null;
             this.setCardOpacity(view, 1);
           }
+          const sinceCast = view.castSlot !== null ? now - view.castStart : Infinity;
+          if (sinceCast >= CAST_HOLD_S) view.castSlot = null;
           const sinceShot = view.punchStart > 0 ? now - view.punchStart : Infinity;
-          if (sinceShot < FIRE_HOLD_S) frame = 'anim_fire';
+          if (view.castSlot !== null) {
+            frame = view.castSlot === 'Q' ? 'anim_cast_q' : 'anim_cast_e';
+          } else if (sinceShot < FIRE_HOLD_S) frame = 'anim_fire';
           else if (sinceShot < READY_HOLD_S) frame = 'anim_ready';
           else if (view.bobWeight > 0.35) {
             frame = Math.floor(now * STRIDE_HZ * 2) % 2 ? 'anim_walk_b' : 'anim_walk_a';

@@ -114,6 +114,14 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
 - [ ] (low) stone-stairs_v2 candidate: treads read soft at game zoom (b8 in-engine review,
       2026-08-26, post-T-27 re-pin 30a76c2). No regen requested; revisit only if owner flags it.
 
+- [x] **Hero ability-cast keyframes** (owner-directed 2026-08-27, cast agent): 6 pose frames —
+      2 per hero (Q/E) → `art/characters/anim/<hero>-anim-cast-{q,e}_v1.png` (+ isnet `_rgba`),
+      new engine view keys `anim_cast_q` / `anim_cast_e`. Wired: `binder.ts` ANIM_VIEWS +
+      `cast()` hook (CAST_HOLD_S 0.45, beats fire/ready/walk, loses to death), `bootstrap.ts`
+      `ability_cast` now poses the body as well as spawning the vfx sprite. Effects stay
+      vfx-only (never baked). Workflow `Characters IPAdapter — cast`; recipe + failure notes in
+      `docs/runs/ability-cast-poses.md`.
+
 ## Queued — township building set (owner directive 2026-08-26)
 - [x] **Township tiles (Comfy)** — DONE 2026-08-26 (Township Tiles Pipeline agent): all 8
       keepers committed to `art/textures/` (`<slug>_v1_{1024,512,normal,ao,seamcheck2x2}.png`)

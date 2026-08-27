@@ -348,6 +348,11 @@ export class GameShell {
         case 'ability_cast': {
           const caster = snap.heroes.find((h) => h.id === ev['hero_id']);
           if (!caster) break;
+          // put the body in the ability pose; the vfx below carries the effect
+          const slot = ev['slot'];
+          if (slot === 'Q' || slot === 'E') {
+            this.binder.cast(caster.id, snap.simElapsed, slot);
+          }
           const aim = this.input.cursorGround;
           const dir = new Vector3(aim[0] - caster.pos[0], 0, aim[1] - caster.pos[1]);
           dir.normalize();
