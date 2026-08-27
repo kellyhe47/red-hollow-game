@@ -194,6 +194,10 @@ const MANIFEST = [
   'textures/flat-rock-roof_v1_normal.png',
   'textures/flat-rock-roof_v1_ao.png',
   'textures/detail-noise_v1_512.png',
+  // generated building-surface refresh
+  'textures/hab-wall-base_v2_512.png',
+  'textures/flat-hab-roof_v2_512.png',
+  'textures/hab-window-wall_v2_512.png',
   // facade sprite normals
   'props/saloon-hab-facade_v2_1024_normal.png',
   'props/chapel-hab-facade_v1_1024_normal.png',

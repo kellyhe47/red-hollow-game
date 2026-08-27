@@ -25,6 +25,20 @@ describe('environment (NullEngine)', () => {
     scene.render(); // must not throw headless
     engine.dispose();
   });
+
+  it('uses the hab-wall family on every protected building ground floor', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    buildEnvironment(scene);
+
+    for (const hotspot of COLONY_MAP.hotspots) {
+      const groundFloor = scene.getMeshByName(`hs_${hotspot.id}_t0`);
+      expect(groundFloor, `${hotspot.id} ground floor`).toBeTruthy();
+      expect(groundFloor!.material?.name).toMatch(/^mat_hab_wall_v2/);
+    }
+
+    engine.dispose();
+  });
 });
 
 describe('breach mouths (owner 2026-08-26)', () => {

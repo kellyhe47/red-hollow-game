@@ -38,5 +38,25 @@
       "Q": 0,
       "E": 0
     }
+  },
+  "kels": {
+    "accountId": "kels",
+    "lifetimeXp": 135,
+    "level": 2,
+    "skillPoints": 0,
+    "abilities": {
+      "Q": 1,
+      "E": 0
+    }
+  },
+  "posecheck": {
+    "accountId": "posecheck",
+    "lifetimeXp": 0,
+    "level": 1,
+    "skillPoints": 0,
+    "abilities": {
+      "Q": 0,
+      "E": 0
+    }
   }
 }

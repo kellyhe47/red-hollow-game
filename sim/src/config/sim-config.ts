@@ -2,6 +2,7 @@
 
 export interface SimConfig {
   startingScrip: number;
+  /** Placement window before each wave (playtest 2026-08-27: 60s was dead air). */
   planningDurationSeconds: number;
   interstitialSeconds: number;
   sellRefundRatio: number;
@@ -9,6 +10,10 @@ export interface SimConfig {
   /** Civilians killed per hotspot hit = ceil(damage / this) (DEC-002). */
   civilianKillDamageDivisor: number;
   monsterAttackIntervalSeconds: number;
+  /** How close a colonist/turret must be to enter a monster's target list
+   * (DEC-030). Small on purpose: monsters chew what stands in their way but
+   * are never pulled across the colony off the civilians. */
+  defenderAggroRadius: number;
   /** Staggered wave release: monsters enter in batches, not one wall. */
   spawnBatchSize: number;
   spawnBatchIntervalSeconds: number;
@@ -29,12 +34,13 @@ export interface SimConfig {
 
 export const DEFAULT_CONFIG: SimConfig = {
   startingScrip: 500,
-  planningDurationSeconds: 60,
+  planningDurationSeconds: 30,
   interstitialSeconds: 3,
   sellRefundRatio: 0.5,
   respawnDelaySeconds: 10,
   civilianKillDamageDivisor: 10,
   monsterAttackIntervalSeconds: 1,
+  defenderAggroRadius: 5.0,
   spawnBatchSize: 5,
   spawnBatchIntervalSeconds: 7,
   heroRegenPerSecond: 2,

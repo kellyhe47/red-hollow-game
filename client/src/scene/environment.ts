@@ -133,6 +133,8 @@ interface ClusterOpts {
   tiers: number;
   /** Street-level dressing: lintel base, awning, depot door. */
   street: boolean;
+  /** Protected hotspot shells keep the new hab material around tier zero. */
+  protectedGroundFloor?: boolean;
   windowChance: number;
 }
 
@@ -164,24 +166,73 @@ function buildCluster(
 
   for (let t = 0; t < o.tiers; t++) {
     const h = t === 0 ? o.baseH : o.baseH * (0.68 + rand() * 0.22);
+    const hasWindow = (t > 0 || !o.street) && rand() < o.windowChance;
     const box = MeshBuilder.CreateBox(`${o.prefix}_t${t}`, { width: w, depth: d, height: h }, scene);
     box.position.set(o.cx + ox, y + h / 2, o.cz + oz);
     box.rotation.y = rot;
-    box.material =
-      t === 0 && o.street ? mats.lintel : mats.walls[Math.floor(rand() * mats.walls.length)]!;
+    // Keep the frontier lintel treatment near the PRD's ~30% accent share;
+    // protected buildings use the coherent hab shell on every ground-floor
+    // face; ordinary street buildings may still carry the accent material.
+    const useHabGroundFloor = t === 0 && o.protectedGroundFloor;
+    const lintelRoll = t === 0 && o.street ? rand() : 1;
+    const useLintel = t === 0 && o.street && !useHabGroundFloor && lintelRoll < 0.3;
+    const wallCount = hasWindow || useHabGroundFloor
+      ? Math.min(2, mats.walls.length)
+      : mats.walls.length;
+    box.material = useLintel ? mats.lintel : mats.walls[Math.floor(rand() * wallCount)]!;
     box.isPickable = false;
     box.receiveShadows = true; // card shadows land on walls, not just the ground
     meshes.push(box);
 
-    // window band on upper tiers
-    if (t > 0 && rand() < o.windowChance) {
-      const strip = MeshBuilder.CreatePlane(`${o.prefix}_win${t}`, { width: w * 0.72, height: 0.32 }, scene);
-      strip.position.set(o.cx + ox, y + h * 0.55, o.cz + oz - d / 2 - 0.03);
-      strip.rotation.y = Math.PI + rot;
+    // A framed window panel dresses only one face, so a box never reads as
+    // the same texture wrapped around every side. Non-street single-tier
+    // homes are eligible too; street bases already have doors/awnings.
+    if (hasWindow) {
+      const onFront = rand() < 0.68;
+      const side = rand() < 0.5 ? 1 : -1;
+      const panelW = Math.min(2.15, (onFront ? w : d) * 0.58);
+      const panelH = Math.min(1.35, h * 0.48);
+      const strip = MeshBuilder.CreatePlane(
+        `${o.prefix}_win${t}`,
+        { width: panelW, height: panelH },
+        scene,
+      );
+      const localX = onFront ? 0 : side * (w / 2 + 0.03);
+      const localZ = onFront ? -d / 2 - 0.03 : 0;
+      strip.position.set(
+        o.cx + ox + localX * Math.cos(rot) + localZ * Math.sin(rot),
+        y + h * 0.55,
+        o.cz + oz - localX * Math.sin(rot) + localZ * Math.cos(rot),
+      );
+      strip.rotation.y = onFront ? Math.PI + rot : (side > 0 ? -Math.PI / 2 : Math.PI / 2) + rot;
       strip.material = mats.windowStrips[Math.floor(rand() * mats.windowStrips.length)]!;
       strip.isPickable = false;
       meshes.push(strip);
     }
+
+    // Cap every tier, not just the highest one. Otherwise the exposed ledges
+    // inherit the box's wall UVs and read as masonry/shingles from above.
+    const tierTop = y + h;
+    const edge = MeshBuilder.CreateBox(
+      `${o.prefix}_roofedge${t}`,
+      { width: w + 0.26, depth: d + 0.26, height: 0.2 },
+      scene,
+    );
+    edge.position.set(o.cx + ox, tierTop + 0.1, o.cz + oz);
+    edge.rotation.y = rot;
+    edge.material = mats.roofEdge;
+    edge.isPickable = false;
+    meshes.push(edge);
+    const slab = MeshBuilder.CreateBox(
+      `${o.prefix}_roof${t}`,
+      { width: w - 0.1, depth: d - 0.1, height: 0.14 },
+      scene,
+    );
+    slab.position.set(o.cx + ox, tierTop + 0.27, o.cz + oz);
+    slab.rotation.y = rot;
+    slab.material = mats.roof;
+    slab.isPickable = false;
+    meshes.push(slab);
 
     y += h;
     if (t < o.tiers - 1) {
@@ -196,19 +247,6 @@ function buildCluster(
     }
   }
 
-  // flat rock roof: stone edge course inset under a packed-earth slab
-  const edge = MeshBuilder.CreateBox(`${o.prefix}_roofedge`, { width: w + 0.26, depth: d + 0.26, height: 0.2 }, scene);
-  edge.position.set(o.cx + ox, y + 0.1, o.cz + oz);
-  edge.rotation.y = rot;
-  edge.material = mats.roofEdge;
-  edge.isPickable = false;
-  meshes.push(edge);
-  const slab = MeshBuilder.CreateBox(`${o.prefix}_roof`, { width: w - 0.1, depth: d - 0.1, height: 0.14 }, scene);
-  slab.position.set(o.cx + ox, y + 0.27, o.cz + oz);
-  slab.rotation.y = rot;
-  slab.material = mats.roof;
-  slab.isPickable = false;
-  meshes.push(slab);
   const topY = y + 0.34;
 
   // stairwell strip climbing a face — the levels are REACHED, not decorative
@@ -599,36 +637,32 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   // Carved rock dominates; timber/brass wear rides the lintel walls (~30%).
   // Tints ride on top of already-dark textures (they multiply) — keep them
   // mid-bright or the carved-rock sides read as black under the cavern light.
+  const habWall = surfaceMaterial(scene, 'mat_hab_wall_v2', '/art/textures/hab-wall-base_v2', '#cda38c', 1.3, 1.3);
+  const habWallB = surfaceMaterial(scene, 'mat_hab_wall_v2_b', '/art/textures/hab-wall-base_v2', '#b98b78', 1.8, 1.5);
   const carvedA = townshipMaterial(scene, 'mat_carved_home', 'carved-home-wall', '/art/textures/sandstone-wall_v1', '#82593c');
-  const carvedB = townshipMaterial(scene, 'mat_carved_home_b', 'carved-home-wall', '/art/textures/sandstone-wall_v1', '#7a523e', 3, 2);
   const masonry = townshipMaterial(scene, 'mat_masonry', 'stacked-masonry-wall', '/art/textures/colony-wall_v1', '#724f38');
-  const masonryB = townshipMaterial(scene, 'mat_masonry_b', 'stacked-masonry-wall', '/art/textures/colony-wall_v1', '#664732', 2.6, 2.6);
   const lintel = townshipMaterial(scene, 'mat_lintel', 'township-lintel-wall', '/art/textures/saloon-planking_v2', '#855d38');
-  const flatRoof = townshipMaterial(scene, 'mat_flat_roof', 'flat-rock-roof', '/art/textures/cracked-soil_v1', '#5c412b', 1.5, 1.5);
+  const flatRoof = surfaceMaterial(scene, 'mat_flat_roof_v2', '/art/textures/flat-hab-roof_v2', '#d2a07f', 1.15, 1.15);
   const stairsMat = townshipMaterial(scene, 'mat_stairs', 'stone-stairs', '/art/textures/gravel-border_v1', '#6b4d34', 1, 4);
   const bridgeMat = townshipMaterial(scene, 'mat_bridge', 'bridge-planks', '/art/textures/saloon-planking_v2', '#715432', 1, 3);
   const awningMat = townshipMaterial(scene, 'mat_awning', 'bazaar-awning', null, '#5e3c26', 1.4, 1);
   const depotMat = townshipMaterial(scene, 'mat_depot', 'depot-door', '/art/textures/metal-floor-plate_v2', '#4a4038', 1, 1);
   const deckMat = surfaceMaterial(scene, 'mat_deck', '/art/textures/colony-decking_v1', '#54402c', 3, 3);
 
-  // Window-strip band (art/textures/window-strip_v1): albedo + emissive mask
-  // through the glow layer; 4 uOffset variants so windows don't visibly repeat.
+  // Occasional framed window-wall panels. Multiple materials add restrained
+  // brightness variation without making the whole wall an emissive card.
   const windowStripMats: StandardMaterial[] = [];
   for (let v = 0; v < 4; v++) {
-    const m = new StandardMaterial(`mat_window_strip_${v}`, scene);
-    const albedo = tryTexture(scene, '/art/textures/window-strip_v1_1024x256.png');
-    const mask = tryTexture(scene, '/art/textures/window-strip_v1_emissive_inhabited.png') ?? tryTexture(scene, '/art/textures/window-strip_v1_emissive.png');
-    if (albedo) {
-      albedo.uOffset = v * 0.23;
-      m.diffuseTexture = albedo;
-    }
-    if (mask) {
-      mask.uOffset = v * 0.23;
-      m.emissiveTexture = mask;
-    }
-    m.diffuseColor = hex('#2a1c10');
-    m.emissiveColor = hex(PALETTE.lanternAmber).scale(0.55 + v * 0.12);
+    const m = new StandardMaterial(`mat_window_panel_${v}`, scene);
+    const windowUrl = '/art/textures/hab-window-wall_v2_512.png';
+    m.diffuseTexture = tryTexture(scene, windowUrl);
+    // Reusing the albedo as a low-strength emissive source makes the amber
+    // panes carry farther than the darker surrounding wall pixels.
+    m.emissiveTexture = tryTexture(scene, windowUrl);
+    m.diffuseColor = new Color3(0.88 + v * 0.03, 0.76 + v * 0.025, 0.68 + v * 0.02);
+    m.emissiveColor = hex(PALETTE.lanternAmber).scale(0.12 + v * 0.025);
     m.specularColor = Color3.Black();
+    m.backFaceCulling = false;
     windowStripMats.push(m);
   }
 
@@ -694,7 +728,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   };
 
   const townshipMats: TownshipMats = {
-    walls: [carvedA, carvedB, masonry, masonryB],
+    walls: [habWall, habWallB, carvedA, masonry],
     lintel,
     roof: flatRoof,
     roofEdge: masonry,
@@ -739,6 +773,7 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
       baseH: 3.2,
       tiers: 3,
       street: true,
+      protectedGroundFloor: true,
       windowChance: 1,
     });
     const blocks: Mesh[] = [...cluster.meshes];
@@ -987,35 +1022,31 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   ];
   const postMat = new StandardMaterial('mat_post', scene);
   postMat.diffuseColor = hex('#2e2018');
-  // Painted lamp-head card (art/props/lantern-post_v2) dresses each post —
-  // the owner directive: the lantern painting details the lights we already
-  // have, it does not sit on roofs. Glass glows via a dim emissive of the
-  // same texture (black metal stays black); halo + point light unchanged.
-  const lampHeadMat = new StandardMaterial('mat_lamp_head', scene);
-  const lampCrop = (t: Texture): void => {
-    t.hasAlpha = true;
-    t.uOffset = 289 / 1024;
-    t.uScale = (731 - 289) / 1024;
-    t.vOffset = 1 - 1023 / 1024;
-    t.vScale = (1023 - 47) / 1024;
-  };
-  const lampTex = tryTexture(scene, '/art/props/lantern-post_v2_1024.png');
-  if (lampTex) {
-    lampCrop(lampTex);
-    lampHeadMat.diffuseTexture = lampTex;
-    lampHeadMat.useAlphaFromDiffuseTexture = true;
-    lampHeadMat.emissiveTexture = lampTex;
-    lampHeadMat.emissiveColor = new Color3(0.55, 0.48, 0.35);
-  }
-  const lampBump = tryTexture(scene, '/art/props/lantern-post_v2_1024_normal.png');
-  if (lampBump) {
-    lampCrop(lampBump);
-    lampHeadMat.bumpTexture = lampBump;
-  }
-  lampHeadMat.specularColor = Color3.Black();
-  lampHeadMat.maxSimultaneousLights = 8;
-  lampHeadMat.backFaceCulling = false;
-  const LAMP_ASPECT = (731 - 289) / (1023 - 47);
+  // DEC-028: the lamp head is real geometry, not a painted card. The old
+  // billboard read as half a lamp from the tilted iso camera (a cutout seen
+  // near edge-on); the head is now a hex ironwork lantern — collar, glass
+  // housing, flared cap, finial — with the emissive core sitting exactly
+  // where the point light is sourced. Built once, instanced per post.
+  const lampIronMat = new StandardMaterial('mat_lamp_iron', scene);
+  lampIronMat.diffuseColor = hex('#3a2717');
+  lampIronMat.specularColor = hex(PALETTE.rustAmber).scale(0.18);
+  lampIronMat.specularPower = 24;
+  lampIronMat.emissiveColor = hex(PALETTE.lanternAmber).scale(0.06); // never pure black
+  lampIronMat.maxSimultaneousLights = 8;
+  const lampGlassMat = new StandardMaterial('mat_lamp_glass', scene);
+  lampGlassMat.diffuseColor = Color3.Black();
+  lampGlassMat.emissiveColor = hex(PALETTE.lanternAmber).scale(0.45);
+  lampGlassMat.specularColor = Color3.Black();
+  lampGlassMat.disableLighting = true;
+  // held under 0.5 alpha/emissive on purpose: at glow intensity 0.9 a brighter
+  // pane bloomed into a featureless blob and ate the ironwork silhouette
+  lampGlassMat.alpha = 0.55;
+  lampGlassMat.backFaceCulling = false; // the far pane reads through the glass
+  const lampCoreMat = new StandardMaterial('mat_lamp_core', scene);
+  lampCoreMat.diffuseColor = Color3.Black();
+  lampCoreMat.emissiveColor = new Color3(1, 0.86, 0.62); // hot filament: glow feeds on this
+  lampCoreMat.specularColor = Color3.Black();
+  lampCoreMat.disableLighting = true;
   const haloMat = new StandardMaterial('mat_lantern_halo', scene);
   const haloTex = tryTexture(scene, '/art/vfx/glow-soft_v1_256.png');
   if (haloTex) {
@@ -1027,24 +1058,64 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   haloMat.emissiveColor = hex(PALETTE.lanternAmber);
   haloMat.disableLighting = true;
   haloMat.alphaMode = 1; // additive halo (better than a flat plane — asset track)
+
+  // Head parts, relative to the post top (y = 3.4). Heights stack bottom-up.
+  const POST_TOP = 3.4;
+  const LAMP_CORE_Y = POST_TOP + 0.4; // glass mid-height: light + halo source
+  const headParts: { mesh: Mesh; y: number }[] = [
+    // collar flaring out of the post into the glass housing
+    {
+      mesh: MeshBuilder.CreateCylinder('lamp_collar', { diameterTop: 0.5, diameterBottom: 0.18, height: 0.22, tessellation: 6 }, scene),
+      y: POST_TOP + 0.11,
+    },
+    { mesh: MeshBuilder.CreateCylinder('lamp_glass', { diameterTop: 0.44, diameterBottom: 0.5, height: 0.56, tessellation: 6 }, scene), y: LAMP_CORE_Y },
+    { mesh: MeshBuilder.CreateSphere('lamp_core', { diameter: 0.16, segments: 8 }, scene), y: LAMP_CORE_Y },
+    // iron belly band: the one dark line crossing the glow that sells the
+    // housing as a solid object rather than a light blob
+    { mesh: MeshBuilder.CreateTorus('lamp_band', { diameter: 0.5, thickness: 0.05, tessellation: 12 }, scene), y: LAMP_CORE_Y },
+    // flared cap over the glass, then the finial knob on top
+    { mesh: MeshBuilder.CreateCylinder('lamp_cap', { diameterTop: 0.1, diameterBottom: 0.66, height: 0.3, tessellation: 6 }, scene), y: POST_TOP + 0.83 },
+    { mesh: MeshBuilder.CreateSphere('lamp_finial', { diameter: 0.12, segments: 6 }, scene), y: POST_TOP + 1.02 },
+  ];
+  headParts[0].mesh.material = lampIronMat;
+  headParts[1].mesh.material = lampGlassMat;
+  headParts[2].mesh.material = lampCoreMat;
+  headParts[3].mesh.material = lampIronMat;
+  headParts[4].mesh.material = lampIronMat;
+  headParts[5].mesh.material = lampIronMat;
+  for (const part of headParts) part.mesh.isPickable = false;
+  // Only the filament feeds the glow layer. With the whole pane blooming, the
+  // blur washed over the cap and ran down the post — the lamp read as a
+  // glowing stick again, which is the bug we came here to fix.
+  glow.addExcludedMesh(headParts[1].mesh);
+
   lanternPosts.forEach(([x, z], i) => {
-    const post = MeshBuilder.CreateCylinder(`post_${i}`, { diameter: 0.16, height: 3.4 }, scene);
-    post.position.set(x, 1.7, z);
+    const post = MeshBuilder.CreateCylinder(`post_${i}`, { diameter: 0.16, height: POST_TOP, tessellation: 6 }, scene);
+    post.position.set(x, POST_TOP / 2, z);
     post.material = postMat;
-    const head = MeshBuilder.CreatePlane(`lamp_head_${i}`, { width: 1.9 * LAMP_ASPECT, height: 1.9 }, scene);
-    head.position.set(x, 3.25, z); // painted post stub overlaps the cylinder top
-    head.billboardMode = 2; // BILLBOARDMODE_Y
-    head.material = lampHeadMat;
-    head.isPickable = false;
+    post.isPickable = false;
+    for (const { mesh, y } of headParts) {
+      // post 0 wears the source meshes; the rest ride instances (5 draw calls total)
+      const part = i === 0 ? mesh : mesh.createInstance(`${mesh.name}_${i}`);
+      part.position.set(x, y, z);
+      part.isPickable = false;
+    }
     const halo = MeshBuilder.CreatePlane(`halo_${i}`, { size: 2.6 }, scene);
-    halo.position.set(x, 3.3, z);
+    halo.position.set(x, LAMP_CORE_Y, z);
     halo.billboardMode = 7; // BILLBOARDMODE_ALL
     halo.material = haloMat;
     halo.isPickable = false;
-    const light = new PointLight(`lantern_${i}`, new Vector3(x, 3.6, z), scene);
+    const light = new PointLight(`lantern_${i}`, new Vector3(x, LAMP_CORE_Y, z), scene);
     light.diffuse = hex(PALETTE.lanternAmber);
     light.intensity = 10;
     light.range = 13;
+    // A lamp does not floodlight its own housing: sitting ~0.4m from an
+    // intensity-10 point light, the iron blew out to hot orange and the post
+    // read as a glowing stick. Excluded here so the head stays a dark
+    // silhouette around the glass. (Exclusion is resolved off the source
+    // mesh, so one call covers that part's instances on every other post.)
+    for (const { mesh } of headParts) light.excludedMeshes.push(mesh);
+    light.excludedMeshes.push(post);
   });
 
   // Entry tunnels: an archway bored through the cavern wall, black throat

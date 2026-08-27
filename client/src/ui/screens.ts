@@ -506,7 +506,7 @@ export class UIController {
 
     let middle: string;
     if (mode === 'planning') {
-      const cfgPlanning = 60;
+      const cfgPlanning = DEFAULT_CONFIG.planningDurationSeconds;
       const remaining = Math.max(0, cfgPlanning - (snap.simElapsed - snap.planningStartedAt));
       const mm = Math.floor(remaining / 60);
       const ss = Math.floor(remaining % 60).toString().padStart(2, '0');

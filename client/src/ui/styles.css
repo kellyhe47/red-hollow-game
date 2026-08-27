@@ -185,9 +185,10 @@ html, body {
   content: ''; position: absolute; left: 50%; bottom: 2%; width: 62%; height: 26px; transform: translateX(-50%);
   background: radial-gradient(ellipse, rgba(0, 0, 0, .66), transparent 70%); filter: blur(5px);
 }
-.tl-hero-gun   { left: 37%;   width: 35vh; bottom: -2%; z-index: 4; animation: tl-bob 7.5s ease-in-out infinite; }
+/* the trio reads as one posse — keep the gaps tight (owner, 2026-08-27) */
+.tl-hero-gun   { left: 40%;   width: 35vh; bottom: -2%; z-index: 4; animation: tl-bob 7.5s ease-in-out infinite; }
 .tl-hero-ranch { left: 48.5%; width: 32vh; bottom: 3%;  z-index: 3; animation: tl-bob 8.3s ease-in-out -2s infinite; }
-.tl-hero-saw   { left: 59%;   width: 38vh; bottom: -4%; z-index: 5; animation: tl-bob 9.1s ease-in-out -4s infinite; }
+.tl-hero-saw   { left: 55.5%; width: 38vh; bottom: -4%; z-index: 5; animation: tl-bob 9.1s ease-in-out -4s infinite; }
 @keyframes tl-bob { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-5px) } }
 
 /* a shambler silhouetted in the maw, backlit by it */

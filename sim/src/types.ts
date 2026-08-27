@@ -15,7 +15,7 @@ export type MonsterType =
 export type HeroClass = 'gunslinger' | 'rancher' | 'sawbones';
 
 export type PlaceableType =
-  | 'barricade'
+  | 'colonist'
   | 'spike_trap'
   | 'dynamite_trap'
   | 'turret'
@@ -83,11 +83,17 @@ export interface PlaceableState {
   exists: boolean;
   purchaseCost: number;
   placedBy: string;
-  /** Barricades only. */
+  /** Lifespan of anything monsters can attack: colonists, turrets (DEC-030). */
   hp: number | null;
   maxHp: number | null;
   /** Spike traps only. */
   triggersRemaining: number | null;
+  /** Output budget — med stations spend it in HP restored (DEC-030). */
+  budgetRemaining: number | null;
+  budgetMax: number | null;
+  /** The post a mobile defender was placed on; it leashes to this (DEC-030).
+   * `pos` is the live position and drifts as the colonist advances. */
+  placementPos: Vec2;
   lastFiredAt: number | null;
 }
 
