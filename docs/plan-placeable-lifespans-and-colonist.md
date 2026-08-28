@@ -21,7 +21,7 @@ required by the `eval/golden/` acceptance contract.
 | Colonist | 125 | 150 HP | mobile; pistol 12 dmg @ 1.0s, range 6.0; leash 8.0m |
 | Spike Trap | 75 | 10 triggers | unchanged |
 | Dynamite Trap | 150 | single use | unchanged |
-| Turret | 250 | **200 HP** (new) | 20 dmg @ 1.0s, range 8.0; now destructible |
+| Turret | 250 | **200 HP** (new) | 20 dmg @ 1.0s, range 7.0 (was 8.0, trimmed by the owner 2026-08-28); now destructible |
 | Med Station | 200 | **240 HP healed** (new) | 5 HP/s, radius 5.0 |
 
 ## 1. Unified lifespan model (`sim/src/config/placeables.ts`, `sim/src/types.ts`)

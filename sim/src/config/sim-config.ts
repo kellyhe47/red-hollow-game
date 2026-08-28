@@ -16,6 +16,22 @@ export interface SimConfig {
    * (DEC-030). Small on purpose: monsters chew what stands in their way but
    * are never pulled across the colony off the civilians. */
   defenderAggroRadius: number;
+  /** How long a monster remembers being shot by a defender and keeps hunting
+   * it, regardless of the proximity radius (DEC-031). Defenders fire once a
+   * second, so anything still under fire refreshes this and stays hunted; when
+   * the shooting stops the monster goes back to the civilians after this long. */
+  defenderRetaliationSeconds: number;
+  /** Monster stat tiers (DEC-032). Every `monsterTierWaves` waves the roster
+   * gains a tier: HP x(1+hpGrowth)^tier, damage x(1+damageGrowth)^tier.
+   *
+   * BOUNTY DELIBERATELY DOES NOT SCALE. That is the whole mechanism: bounty and
+   * monster count rise together, so before this the HP a player had to kill per
+   * scrip they had ever earned FELL from 1.03 at wave 5 to 0.57 by wave 30 —
+   * the run got easier the longer you survived. Holding bounty flat while stats
+   * climb is what puts the pressure back (measured in .scratch/pressure.ts). */
+  monsterTierWaves: number;
+  monsterTierHpGrowth: number;
+  monsterTierDamageGrowth: number;
   /** Staggered wave release: monsters enter in batches, not one wall. */
   spawnBatchSize: number;
   spawnBatchIntervalSeconds: number;
@@ -44,6 +60,10 @@ export const DEFAULT_CONFIG: SimConfig = {
   civilianKillDamageDivisor: 10,
   monsterAttackIntervalSeconds: 1,
   defenderAggroRadius: 5.0,
+  defenderRetaliationSeconds: 3.0,
+  monsterTierWaves: 5,
+  monsterTierHpGrowth: 0.15,
+  monsterTierDamageGrowth: 0.1,
   spawnBatchSize: 5,
   spawnBatchIntervalSeconds: 7,
   heroRegenPerSecond: 2,

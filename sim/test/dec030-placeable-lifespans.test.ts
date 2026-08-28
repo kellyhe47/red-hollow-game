@@ -31,6 +31,7 @@ describe('DEC-030 end-to-end through the host loop', () => {
       id: 'm1', type: 'shambler', pos: [0, 38], hp: 60, maxHp: 60, alive: true,
       damage: 10, bounty: 10, baseSpeed: 2, currentSpeed: 2, targetId: null,
       statusEffects: [], lastAttackAt: null, lastCreditPlayerId: null,
+      lastShotByDefenderId: null, lastShotByDefenderAt: null,
     });
 
     let colonistFired = false;
@@ -83,11 +84,54 @@ describe('DEC-030 end-to-end through the host loop', () => {
         id: `m${i}`, type: 'bull_behemoth', pos: [i * 0.5, 21], hp: 400, maxHp: 400, alive: true,
         damage: 40, bounty: 50, baseSpeed: 1.5, currentSpeed: 1.5, targetId: null,
         statusEffects: [], lastAttackAt: null, lastCreditPlayerId: null,
+      lastShotByDefenderId: null, lastShotByDefenderAt: null,
       });
     }
     for (let i = 0; i < 400 && turret.exists; i++) host.step(0.1);
     expect(turret.exists, 'behemoths chewed the turret down').toBe(false);
     expect(() => sim.defenderTick(turret.id)).toThrow();
+  });
+
+  it('a turret that opens fire from outside the aggro radius gets attacked (DEC-031)', () => {
+    const { sim, host } = match();
+    sim.beginPlanningPhase();
+    // post the turret well off the monster's path to the hotspot: its 8.0 range
+    // reaches, the 5.0 aggro radius does not. Before DEC-031 this turret killed
+    // the whole wave untouched.
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'turret', pos: [7, 20] });
+    const turret = [...sim.state.placeables.values()][0]!;
+    sim.state.phase = 'combat';
+    sim.state.status = 'combat';
+    sim.state.monsters.set('m1', {
+      id: 'm1', type: 'bull_behemoth', pos: [0, 24], hp: 400, maxHp: 400, alive: true,
+      damage: 40, bounty: 50, baseSpeed: 1.5, currentSpeed: 1.5, targetId: null,
+      statusEffects: [], lastAttackAt: null, lastCreditPlayerId: null,
+      lastShotByDefenderId: null, lastShotByDefenderAt: null,
+    });
+    const m = sim.state.monsters.get('m1')!;
+    const startGap = Math.hypot(m.pos[0] - turret.pos[0], m.pos[1] - turret.pos[1]);
+    expect(startGap, 'starts outside the aggro radius').toBeGreaterThan(
+      sim.config.defenderAggroRadius,
+    );
+
+    // The assertion that isolates retaliation from plain proximity: it must
+    // target the turret while STILL outside the aggro radius. Merely reaching
+    // the turret eventually proves nothing — a monster whose path happens to
+    // clip the 5.0 bubble would do that with retaliation removed entirely.
+    let targetedFromOutsideRadius = false;
+    let turretDamaged = false;
+    for (let i = 0; i < 900 && turret.exists; i++) {
+      host.step(0.1);
+      const gap = Math.hypot(m.pos[0] - turret.pos[0], m.pos[1] - turret.pos[1]);
+      if (m.targetId === turret.id && gap > sim.config.defenderAggroRadius) {
+        targetedFromOutsideRadius = true;
+      }
+      for (const e of host.drainEvents()) {
+        if (e.type === 'placeable_damaged' && e['placeable_id'] === turret.id) turretDamaged = true;
+      }
+    }
+    expect(targetedFromOutsideRadius, 'turned on the turret from beyond the radius').toBe(true);
+    expect(turretDamaged, 'and closed in and hit it').toBe(true);
   });
 
   it('nothing blocks a path any more: a monster walks to the hotspot through a colonist post', () => {
@@ -100,6 +144,7 @@ describe('DEC-030 end-to-end through the host loop', () => {
       id: 'm1', type: 'burrower', pos: [0, 40], hp: 80, maxHp: 80, alive: true,
       damage: 15, bounty: 30, baseSpeed: 2.5, currentSpeed: 2.5, targetId: null,
       statusEffects: [], lastAttackAt: null, lastCreditPlayerId: null,
+      lastShotByDefenderId: null, lastShotByDefenderAt: null,
     });
     for (let i = 0; i < 50; i++) host.step(0.1);
     const m = sim.state.monsters.get('m1')!;

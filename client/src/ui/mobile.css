@@ -1,0 +1,337 @@
+/* The Red Hollow — mobile / touch layer.
+ *
+ * Kept in its own file rather than folded into styles.css so the desktop
+ * cascade stays exactly as authored: everything here is an override that only
+ * applies on a small viewport or a touch device. Loaded AFTER styles.css.
+ *
+ * The three things that made the game unplayable on a phone:
+ *   1. every panel was a fixed pixel width (lobby 760, defeat/board 720) and
+ *      bled off both edges of a 375px screen, taking the Ready button with it;
+ *   2. the HUD row, the shop bar and the self bar all overflowed horizontally
+ *      with no wrap and no scroll, so shop items simply could not be reached;
+ *   3. nothing reserved room for the on-screen sticks, and the browser's own
+ *      gestures (pull-to-refresh, double-tap zoom) fired mid-fight.
+ */
+
+/* ---------- applies at every size ---------- */
+
+html, body {
+  /* A downward swipe on the canvas was triggering pull-to-refresh and
+     reloading the run. */
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+#game-canvas, #ui-root {
+  /* iOS paints a grey flash over every tapped element by default. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+#ui-root button, #ui-root .shop-item, #ui-root .class-card, #ui-root .pick-card {
+  /* Long-press was raising the OS text-selection / callout menu over the HUD. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Notch and home-indicator insets. Zero on hardware without them, so these are
+   safe to apply unconditionally. */
+:root {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+}
+
+/* Hover styling is a lie on touch: the :hover state sticks to whatever was
+   tapped last. Give those elements a real press state instead. */
+@media (hover: none) {
+  .rh-btn:hover { border-color: var(--sienna); box-shadow: 0 0 12px rgba(201, 118, 47, 0.15), inset 0 1px 0 rgba(255, 179, 71, 0.12); }
+  .rh-btn:active { border-color: var(--lantern); box-shadow: 0 0 18px rgba(255, 179, 71, 0.35); }
+  .shop-item:hover, .class-card:hover, .pick-card:hover { border-color: var(--sienna); box-shadow: none; }
+  .shop-item:active, .class-card:active, .pick-card:active { border-color: var(--lantern); }
+  /* .selected / .picked must still win over the neutralised :hover above. */
+  .shop-item.selected { border-color: var(--lantern); box-shadow: 0 0 16px rgba(255, 179, 71, 0.5); }
+  .class-card.picked { border-color: var(--lantern); box-shadow: 0 0 18px rgba(255, 179, 71, 0.4); }
+}
+
+/* ---------- narrow viewports ---------- */
+
+@media (max-width: 900px) {
+  /* Full-bleed screens: the panels were fixed-width and centred, so on a phone
+     they hung off BOTH edges at once. Let them fill and scroll instead. */
+  .lobby-screen, .defeat-screen, .leaderboard-screen {
+    align-items: flex-start;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: calc(14px + var(--safe-t)) 12px calc(14px + var(--safe-b));
+    -webkit-overflow-scrolling: touch;
+  }
+  .lobby-panel, .defeat-panel, .leaderboard-panel {
+    width: 100%;
+    max-width: 100%;
+    padding: 16px 14px;
+  }
+  .leaderboard-panel { max-height: none; }
+  .leaderboard-panel .board-panel { max-height: none; }
+
+  /* Three 96px portraits plus gaps do not fit in 375px. Stack them as rows —
+     the portrait still reads and the description gets its full width. */
+  .class-cards { flex-direction: column; gap: 10px; }
+  .class-card {
+    display: flex; align-items: center; gap: 12px;
+    text-align: left; padding: 10px;
+  }
+  .class-card img { width: 58px; height: 58px; flex: none; }
+  .class-card .cls-name { margin: 0 0 3px; font-size: 16px; }
+  .class-card .cls-desc { font-size: 12px; }
+
+  .join-code-row { flex-wrap: wrap; gap: 8px; }
+  .join-code { font-size: 22px; letter-spacing: 0.22em; }
+  .player-row { font-size: 13px; gap: 8px; }
+
+  .defeat-title { font-size: 26px; letter-spacing: 0.12em; }
+  .kills-table { font-size: 12.5px; }
+  .kills-table td, .kills-table th { padding: 4px 6px; }
+  .party-name-row { flex-wrap: wrap; }
+  .board-row { font-size: 12.5px; gap: 8px; padding: 6px 4px; }
+  .board-row .rk { width: 28px; }
+  .board-row .mb { display: none; } /* member list is the first thing to cut */
+  .board-row .wv { width: 56px; }
+
+  /* HUD: was a single nowrap row that ran off both sides, hiding the gold
+     count on the left and a shelter on the right. */
+  .hud-top {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 12px;
+    padding: calc(5px + var(--safe-t)) 8px 6px;
+    font-size: 12.5px;
+  }
+  .hud-top img.ico { width: 16px; height: 16px; }
+  .hud-timer { font-size: 17px; }
+  .hud-shared { font-size: 9px; }
+
+  .minimap { --mm-size: 104px; top: calc(46px + var(--safe-t)); right: 8px; }
+  .minimap .mm-cap { font-size: 8px; letter-spacing: 0.16em; }
+
+  /* Shop bar: centred, fixed-width and wider than the screen, so the outer
+     items were unreachable. Full-bleed and scrolled sideways instead. */
+  .shop-bar {
+    left: 0; right: 0; transform: none;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 8px calc(8px + var(--safe-r)) calc(8px + var(--safe-b)) calc(8px + var(--safe-l));
+    border-radius: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .shop-bar::-webkit-scrollbar { display: none; }
+  .shop-item { width: 74px; flex: none; padding: 6px 4px 4px; }
+  .shop-item img { width: 38px; height: 38px; }
+  .shop-item .nm { font-size: 9px; }
+  .shop-item .cost { font-size: 12px; }
+  .shop-item.selected { transform: translateY(-3px); }
+
+  /* PLAY sat on top of the shop bar. Lift it clear. */
+  .ready-panel {
+    right: calc(8px + var(--safe-r));
+    bottom: calc(118px + var(--safe-b));
+  }
+  .ready-count { font-size: 13px; margin-bottom: 5px; }
+  .party-pool-note {
+    left: calc(8px + var(--safe-l));
+    bottom: calc(118px + var(--safe-b));
+    max-width: 45vw; font-size: 11px;
+  }
+  .ghost-invalid-note { bottom: calc(176px + var(--safe-b)); font-size: 12px; }
+
+  /* Sat directly on top of the first two shop items, which are the two
+     cheapest — the ones a wave-1 player is being told to buy. */
+  .howto-note {
+    left: calc(8px + var(--safe-l));
+    bottom: calc(118px + var(--safe-b));
+    font-size: 11.5px; line-height: 1.55; padding: 8px 10px;
+    max-width: 52vw;
+  }
+
+  .self-bar {
+    left: 0; right: 0; transform: none;
+    justify-content: center; gap: 10px;
+    padding: 8px 10px calc(8px + var(--safe-b));
+    border-radius: 0;
+  }
+  .self-portrait { width: 40px; height: 40px; }
+  .bars { width: auto; flex: 1; min-width: 0; max-width: 240px; }
+  .slot { width: 44px; height: 44px; }
+  .slots { gap: 6px; }
+  .level-chip { font-size: 11px; }
+  .level-chip b { font-size: 15px; }
+
+  .center-banner .big { font-size: 28px; letter-spacing: 0.12em; }
+  .center-banner .sub { font-size: 14px; }
+  .toast { font-size: 13px; padding: 7px 12px; max-width: 88vw; }
+  .toast-stack { top: calc(64px + var(--safe-t)); width: 100%; }
+
+  /* Three 150px cards do not fit; wrap and shrink. */
+  .levelup-overlay {
+    flex-wrap: wrap; justify-content: center;
+    gap: 8px; width: 94vw; bottom: calc(150px + var(--safe-b));
+  }
+  .pick-card { width: calc(50% - 6px); padding: 9px; }
+  .pick-card .pc-name { font-size: 12.5px; }
+  .pick-card .pc-desc { font-size: 11px; }
+  .sp-prompt { bottom: calc(150px + var(--safe-b)); font-size: 12px; }
+
+  .esc-menu .rh-panel { width: min(320px, 88vw); }
+  .sell-tip { font-size: 12px; padding: 6px 9px; }
+}
+
+/* Landscape phones: vertical room is the scarce axis, not horizontal. Gated on
+   height alone rather than (pointer: coarse) — the control rules below are
+   already scoped to body.rh-touch, which is only set when the sticks mount, and
+   a short desktop window benefits from the same HUD compaction. */
+@media (max-height: 520px) {
+  .hud-top { padding-top: calc(3px + var(--safe-t)); font-size: 11.5px; gap: 4px 10px; }
+  .minimap { --mm-size: 78px; top: calc(38px + var(--safe-t)); }
+  .shop-item { width: 64px; }
+  .shop-item img { width: 30px; height: 30px; }
+  .self-portrait { width: 34px; height: 34px; }
+  .slot { width: 38px; height: 38px; }
+  .ready-panel, .party-pool-note { bottom: calc(96px + var(--safe-b)); }
+  .levelup-overlay { bottom: calc(112px + var(--safe-b)); }
+  .lobby-screen, .defeat-screen, .leaderboard-screen { padding-top: calc(8px + var(--safe-t)); }
+  .class-card img { width: 44px; height: 44px; }
+
+}
+
+/* ---------- on-screen controls ---------- */
+
+.touch-layer {
+  position: absolute; inset: 0;
+  pointer-events: none; /* only the zones and buttons below opt back in */
+  z-index: 5;
+  touch-action: none;
+}
+
+.touch-zone {
+  position: absolute; bottom: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+/* Deliberately transparent and only as tall as a thumb reaches: everything
+   above stays tappable, which is what keeps ground placement working. */
+.touch-zone-move { left: 0; width: 46%; height: 46%; }
+.touch-zone-aim  { right: 0; width: 46%; height: 46%; }
+
+/* Planning parks the hero and turns left-click into the placement UI, so the
+   aim stick must not be in front of the map. The move stick stays: it pans
+   the camera. It also lifts clear of the shop bar. */
+.touch-layer.is-planning .touch-zone-aim,
+.touch-layer.is-planning .touch-actions { display: none; }
+.touch-layer.is-planning .touch-zone-move { height: 34%; bottom: calc(120px + var(--safe-b)); }
+
+.touch-stick {
+  position: absolute; width: 116px; height: 116px;
+  margin: -58px 0 0 -58px; /* the base is centred on the touch point */
+  border-radius: 50%;
+  border: 1px solid rgba(201, 118, 47, 0.55);
+  background: radial-gradient(circle at 50% 50%, rgba(36, 19, 9, 0.42), rgba(18, 8, 4, 0.28));
+  box-shadow: 0 0 18px rgba(0, 0, 0, 0.5), inset 0 0 16px rgba(255, 179, 71, 0.08);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+/* The stick is FLOATING — it only appears under the thumb that summoned it. */
+.touch-stick.live { opacity: 1; }
+
+.touch-knob {
+  position: absolute; left: 50%; top: 50%;
+  width: 52px; height: 52px; border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 40% 35%, rgba(255, 179, 71, 0.85), rgba(138, 74, 36, 0.7));
+  box-shadow: 0 0 16px rgba(255, 179, 71, 0.5);
+}
+
+.touch-actions {
+  position: absolute;
+  right: calc(14px + var(--safe-r));
+  bottom: calc(150px + var(--safe-b));
+  display: flex; flex-direction: column; gap: 12px;
+  pointer-events: none;
+}
+
+.touch-btn, .touch-menu {
+  pointer-events: auto;
+  touch-action: none;
+  font-family: inherit; letter-spacing: 0.08em;
+  color: var(--parchment);
+  border: 1px solid var(--sienna);
+  background: radial-gradient(circle at 40% 32%, rgba(62, 34, 16, 0.92), rgba(24, 12, 6, 0.9));
+  box-shadow: 0 0 14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 179, 71, 0.12);
+}
+/* 56px: comfortably over the 44px minimum touch target, and reachable with a
+   thumb without covering the hero. */
+.touch-btn {
+  width: 56px; height: 56px; border-radius: 50%;
+  font-size: 19px;
+}
+.touch-btn.pressed { border-color: var(--lantern); box-shadow: 0 0 18px rgba(255, 179, 71, 0.55); }
+
+.touch-menu {
+  position: absolute;
+  left: calc(10px + var(--safe-l)); top: calc(52px + var(--safe-t));
+  width: 44px; height: 44px; border-radius: 6px;
+  font-size: 20px; line-height: 1;
+}
+
+/* ---------- combat HUD, when the sticks are mounted ----------
+ * Both thumbs live in the bottom corners, so anything the player must READ
+ * during a fight has to get out of the bottom third. The self bar moves up
+ * under the top HUD; it keeps the ability slots, which are the only cooldown
+ * readout there is. */
+body.rh-touch .self-bar {
+  top: calc(46px + var(--safe-t)); bottom: auto;
+  left: calc(6px + var(--safe-l));
+  right: 122px; /* clear of the minimap */
+  transform: none; width: auto;
+  justify-content: flex-start; gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(18, 8, 4, 0.9), rgba(18, 8, 4, 0.62));
+}
+body.rh-touch .self-portrait { width: 34px; height: 34px; }
+body.rh-touch .bars { flex: 1; min-width: 0; max-width: none; }
+body.rh-touch .slot { width: 34px; height: 34px; }
+body.rh-touch .slot .keycap { display: none; } /* the key does not exist here */
+body.rh-touch .slots { gap: 4px; }
+body.rh-touch .level-chip { display: none; }
+/* The self bar now occupies the strip the toasts were using. */
+body.rh-touch .toast-stack { top: calc(96px + var(--safe-t)); }
+body.rh-touch .center-banner { top: 32%; }
+
+/* The skill-point nudge names a key. On touch it is a button, so say so. */
+body.rh-touch .sp-prompt .keyhint { display: none; }
+body.rh-touch .death-overlay .sub { font-size: 13px; }
+
+/* Landscape phones, continued. These have to sit AFTER the control rules
+   above: same specificity, so the later block is the one that wins. */
+@media (max-height: 520px) {
+  /* Portrait parks the ability buttons above the self bar; with a third of the
+     height that offset lands them on top of the minimap. Drop them into the
+     bottom-right corner, which is where the thumb already is. */
+  .touch-actions { bottom: calc(12px + var(--safe-b)); gap: 10px; }
+  .touch-btn { width: 50px; height: 50px; font-size: 17px; }
+  .touch-menu { top: calc(40px + var(--safe-t)); width: 40px; height: 40px; }
+  .touch-stick { width: 92px; height: 92px; margin: -46px 0 0 -46px; }
+  .touch-knob { width: 42px; height: 42px; }
+
+  /* The HUD collapses to one row here, so the self bar rides higher — and it
+     has to stop short of the minimap rather than run under it. */
+  body.rh-touch .self-bar { top: calc(30px + var(--safe-t)); right: 96px; }
+  body.rh-touch .bars { flex: 0 1 300px; max-width: 300px; }
+  body.rh-touch .toast-stack { top: calc(78px + var(--safe-t)); }
+  body.rh-touch .center-banner { top: 30%; }
+}

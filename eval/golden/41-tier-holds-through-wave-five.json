@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "G-041",
+  "name": "tier-holds-through-wave-five",
+  "why": "The step lands AFTER five waves cleared, not during the fifth: wave 5 is still tier 0 and spawns roster-baseline monsters. Pins which side of the boundary the increment falls on.",
+  "covers": ["B-024"],
+  "case_type": "boundary",
+  "traces_to": ["DEC-032"],
+  "defends_against": "An off-by-one that toughens the roster a wave early (or a wave late), so the first behemoth wave silently arrives pre-buffed.",
+  "time_sensitive": false,
+  "given": {
+    "inputs": {},
+    "preexisting_state": {
+      "match": { "phase": "combat" },
+      "wave": { "number": 5 }
+    },
+    "configuration": {
+      "spawn_batch_size": 1,
+      "monster_tier_waves": 5,
+      "monster_tier_hp_growth": 0.15,
+      "monster_tier_damage_growth": 0.1
+    },
+    "clock": {}
+  },
+  "when": { "operation": "spawn_wave", "input_refs": [] },
+  "expect": {
+    "exact": {
+      "result": { "wave": 5, "spawned": ["m1"], "queued": 13 },
+      "state_changes": [],
+      "emitted_events": [
+        { "type": "monster_spawned", "monster_id": "m1", "monster_type": "shambler", "pos": [0, 41.9], "tunnel_id": "tunnel_n", "tier": 0, "hp": 60, "damage": 10, "bounty": 10 },
+        { "type": "wave_spawned", "wave": 5, "count": 14 }
+      ],
+      "external_calls": []
+    },
+    "properties": []
+  }
+}

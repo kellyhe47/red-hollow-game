@@ -280,6 +280,7 @@ describe('Colonist defender fire — sim/client event seam', () => {
       id: 'm1', type: 'shambler', pos: [2, 20], hp: 60, maxHp: 60, alive: true,
       damage: 10, bounty: 10, baseSpeed: 2, currentSpeed: 2, targetId: null,
       statusEffects: [], lastAttackAt: null, lastCreditPlayerId: null,
+      lastShotByDefenderId: null, lastShotByDefenderAt: null,
     });
 
     const fired = sim.defenderTick(col.id).events.find((e) => e.type === 'defender_fired');

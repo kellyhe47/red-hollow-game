@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "G-039",
+  "name": "retaliation-lapses-back-to-civilians",
+  "why": "Retaliation is a memory, not a permanent grudge: once a defender stops shooting (destroyed, or the monster left its range) the monster goes back to the civilians instead of walking to a turret that is no longer a threat.",
+  "covers": ["B-023"],
+  "case_type": "negative_control",
+  "traces_to": ["DEC-031"],
+  "defends_against": "Permanent defender aggro, which turns a single turret into bait that pulls the whole wave off the hotspots forever.",
+  "time_sensitive": true,
+  "given": {
+    "inputs": {
+      "monster": { "id": "m1", "type": "shambler", "pos": [0, 0], "last_shot_by": "t1", "last_shot_at": 10.0 },
+      "candidates": [
+        { "id": "hs_saloon", "kind": "hotspot", "pos": [9, 0], "civilians": 8 }
+      ],
+      "defenders": [
+        { "id": "t1", "type": "turret", "pos": [0, -7], "hp": 200 }
+      ]
+    },
+    "preexisting_state": {},
+    "configuration": { "defender_aggro_radius": 5.0, "defender_retaliation_seconds": 3.0 },
+    "clock": { "as_of": "2026-08-28T00:00:00Z", "sim_elapsed": 13.5 }
+  },
+  "when": { "operation": "select_target", "input_refs": ["m1"] },
+  "expect": {
+    "exact": {
+      "result": { "monster_id": "m1", "target_id": "hs_saloon", "distance": 9.0 },
+      "state_changes": [
+        { "entity": "m1", "field": "target_id", "from": null, "to": "hs_saloon" }
+      ],
+      "emitted_events": [],
+      "external_calls": []
+    },
+    "properties": []
+  }
+}

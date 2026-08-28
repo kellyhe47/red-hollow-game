@@ -82,6 +82,7 @@ describe('T-15 monster attack cadence', () => {
       id: 'm1', type: 'shambler', pos: [1, 0], hp: 60, maxHp: 60, alive: true,
       damage: 10, bounty: 10, baseSpeed: 2, currentSpeed: 2, targetId: 'p1',
       statusEffects: [], lastAttackAt: null, lastCreditPlayerId: null,
+      lastShotByDefenderId: null, lastShotByDefenderAt: null,
     });
     return sim;
   }
@@ -174,6 +175,7 @@ describe('T-18 movement', () => {
       id: 'm1', type: 'shambler', pos: [10, 0], hp: 60, maxHp: 60, alive: true,
       damage: 10, bounty: 10, baseSpeed: 2, currentSpeed: 2, targetId: null,
       statusEffects: [], lastAttackAt: null, lastCreditPlayerId: null,
+      lastShotByDefenderId: null, lastShotByDefenderAt: null,
     });
     return sim;
   }

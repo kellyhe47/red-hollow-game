@@ -39,8 +39,8 @@ export interface UIFrame {
 }
 
 const CLASS_INFO: Record<string, { name: string; desc: string; img: string }> = {
-  gunslinger: { name: 'Gunslinger', desc: 'single-target DPS · every 4th shot crits', img: '/art/characters/gunslinger-portrait_v1_512.png' },
-  rancher: { name: 'Rancher', desc: 'shotgun + lasso slows up to 3 · hits 2 targets', img: '/art/characters/rancher-portrait_v1_512.png' },
+  gunslinger: { name: 'Gunslinger', desc: 'longest range · every 4th shot crits', img: '/art/characters/gunslinger-portrait_v1_512.png' },
+  rancher: { name: 'Rancher', desc: 'hits 2 targets · lasso slows 3 for 5s', img: '/art/characters/rancher-portrait_v1_512.png' },
   sawbones: { name: 'Sawbones', desc: 'melee tank · 30% damage reduction', img: '/art/characters/sawbones-portrait_v2_512.png' },
 };
 
@@ -99,6 +99,8 @@ export class UIController {
   private escMenu!: HTMLElement;
   private sellTip!: HTMLElement;
   private ghostNote!: HTMLElement;
+  private partyPoolNote!: HTMLElement;
+  private howToNote!: HTMLElement;
   private interstitialBanner!: HTMLElement;
   private waveBanner!: HTMLElement;
   private spPrompt!: HTMLElement;
@@ -111,6 +113,8 @@ export class UIController {
   private defeatBoard!: HTMLElement;
   private defeatStats!: HTMLElement;
   private recordDeadline: number | null = null;
+  private defeatIsHost = false;
+  private defeatNow = 0;
   private runRecorded = false;
   private recordedRows: LeaderboardRow[] | null = null;
   // leaderboard
@@ -210,9 +214,7 @@ export class UIController {
 
     const crest = el('div', 'tl-crest');
     crest.innerHTML = `
-      <span class="tl-crest-mark"><img src="/art/icons/wave-skull_v1_256.png" alt=""></span>
-      <span class="tl-crest-copy"><b>Colony Defense Command</b><small>Hollow sector &middot; Mars</small></span>
-      <span class="tl-signal" aria-hidden="true"></span>`;
+      <span class="tl-crest-mark"><img src="/art/icons/wave-skull_v1_256.png" alt=""></span>`;
     menu.appendChild(crest);
 
     const logo = el('h1', 'game-logo');
@@ -223,7 +225,7 @@ export class UIController {
     rule.innerHTML = `<span class="bar"></span><span class="diamond"></span><span class="bar"></span>`;
     menu.appendChild(rule);
     const intro = el('div', 'tl-intro');
-    intro.innerHTML = `<span class="game-tagline">The seam is open</span><span class="tl-deck">1&ndash;4 player co-op defense</span>`;
+    intro.innerHTML = `<span class="game-tagline">Mars Colony Defense Command</span><span class="tl-deck">1&ndash;4 player</span>`;
     menu.appendChild(intro);
 
     const command = el('div', 'title-command');
@@ -253,7 +255,7 @@ export class UIController {
     const hostBtn = el('button', 'rh-btn primary', '') as HTMLButtonElement;
     hostBtn.innerHTML = `
       <img class="ico" src="/art/icons/gs-revolver-shot_v1_256.png" alt="">
-      <span class="tl-btn-copy"><b>Host Game</b><small>Create an expedition</small></span>
+      <span class="tl-btn-copy"><b>Host Game</b></span>
       <span class="tl-mode">Solo / co-op</span>`;
     hostBtn.addEventListener('click', () => this.submitHost());
     actions.appendChild(hostBtn);
@@ -517,6 +519,24 @@ export class UIController {
     this.ghostNote = el('div', 'ghost-invalid-note', '');
     s.appendChild(this.ghostNote);
 
+    // party pot reminder: the gold in the top bar is one shared team pool,
+    // so a teammate's turret spends your gold too.
+    // First planning phase only (the long 60s one): the controls are never
+    // taught anywhere else.
+    this.howToNote = el('div', 'howto-note');
+    this.howToNote.innerHTML = `<div class="howto-title">how to play</div>
+      <div><b>W A S D</b> to move</div>
+      <div><b>Q</b>, <b>E</b> for special</div>
+      <div>tap or hold to shoot</div>`;
+    this.howToNote.style.display = 'none';
+    s.appendChild(this.howToNote);
+
+    this.partyPoolNote = el('div', 'party-pool-note');
+    this.partyPoolNote.innerHTML =
+      '<b>shared party gold</b> — every purchase spends the same pot';
+    this.partyPoolNote.style.display = 'none';
+    s.appendChild(this.partyPoolNote);
+
     this.screens.set('planning', s);
     this.root.appendChild(s);
   }
@@ -549,7 +569,7 @@ export class UIController {
       <span class="stat">Wave <b>${snap.wave.number}</b></span>
       ${middle}
       <span class="stat hud-civ"><img class="ico" src="/art/icons/civilian_v1_256.png" alt="">${civ}</span>
-      <span class="stat"><img class="ico" src="/art/icons/scrip-coin_v1_256.png" alt="">scrip <b>${snap.team.scrip}</b></span>`;
+      <span class="stat"><img class="ico" src="/art/icons/scrip-coin_v1_256.png" alt="">gold <b>${snap.team.scrip}</b></span>`;
   }
 
   private updatePlanning(frame: UIFrame): void {
@@ -563,7 +583,9 @@ export class UIController {
       d.classList.toggle('unaffordable', snap.team.scrip < spec.cost);
       d.classList.toggle('selected', frame.selectedShopItem === type);
     }
+    this.howToNote.style.display = snap.wave.number <= 1 ? '' : 'none';
     const connected = snap.players.filter((p) => p.connected);
+    this.partyPoolNote.style.display = connected.length > 1 ? '' : 'none';
     const readyN = connected.filter((p) => p.ready).length;
     (this.readyPanel.querySelector('.ready-count') as HTMLElement).textContent =
       `${readyN}/${connected.length} ready`;
@@ -579,7 +601,7 @@ export class UIController {
       const pl = snap.placeables.find((p) => p.id === frame.hoveredPlaceableId && p.exists);
       if (pl) {
         this.sellTip.style.display = '';
-        this.sellTip.textContent = `SELL ${pl.type.replace('_', ' ')} → +${Math.floor(pl.purchaseCost / 2)} scrip (50%)`;
+        this.sellTip.textContent = `SELL ${pl.type.replace('_', ' ')} → +${Math.floor(pl.purchaseCost / 2)} gold (50%)`;
         this.sellTip.onclick = () => this.cb.sell(pl.id);
       }
     } else {
@@ -798,7 +820,7 @@ export class UIController {
     this.interstitialBanner.innerHTML = `
       <img src="/art/ui/world/wave-cleared-stamp_v1_256.png" alt="" style="width:110px;height:110px;filter:drop-shadow(0 0 18px rgba(255,179,71,.5))" onerror="this.remove()">
       <div class="big">Wave ${data.wave} cleared</div>
-      <div class="sub">bounty earned: <b style="color:var(--lantern)">+${data.bounty_earned} scrip</b> · civilians remaining: ${data.civilians_remaining}/20</div>`;
+      <div class="sub">bounty earned: <b style="color:var(--lantern)">+${data.bounty_earned} gold</b> · civilians remaining: ${data.civilians_remaining}/20</div>`;
   }
 
   // ---------------- S6 defeat ----------------
@@ -829,6 +851,18 @@ export class UIController {
         frame.ownCallsign;
       this.partyNameInput.value = defaultName.slice(0, 24);
       this.partyNameInput.disabled = !isHost;
+      if (!isHost) this.partyNameInput.title = 'the host names this run';
+      // The 20s auto-submit (R-45) is an AFK fallback, not a typing timer:
+      // any edit pushes it back so it can never fire mid-rename.
+      const bumpDeadline = (): void => {
+        if (!this.runRecorded) this.recordDeadline = this.defeatNow + 20;
+      };
+      this.partyNameInput.addEventListener('focus', bumpDeadline);
+      this.partyNameInput.addEventListener('input', bumpDeadline);
+      this.partyNameInput.addEventListener('keydown', (ev) => {
+        if ((ev as KeyboardEvent).key === 'Enter') this.submitRecord();
+        else bumpDeadline();
+      });
       row.appendChild(this.partyNameInput);
       this.recordBtn = el('button', 'rh-btn primary', 'Record Run') as HTMLButtonElement;
       this.recordBtn.disabled = !isHost;
@@ -857,17 +891,24 @@ export class UIController {
       btns.appendChild(menuBtn);
       this.defeatPanel.appendChild(btns);
 
+      this.defeatIsHost = isHost;
+      this.defeatNow = frame.now;
       this.recordDeadline = frame.now + 20;
+      // Guests can't name the run (server drops non-host record_run), so
+      // subscribe them to the host's result now instead of running a
+      // countdown that ends in a misleading "recorded".
+      if (!isHost) this.submitRecord();
     }
+    this.defeatNow = frame.now;
 
     const kills = snap.players
       .map((p) => `<tr><td>${p.callsign}</td><td>${snap.killsByPlayer[p.id] ?? 0}</td></tr>`)
       .join('');
     this.defeatStats.innerHTML = `<table class="kills-table">
       <tr><th>callsign</th><th>kills</th></tr>${kills}
-      <tr><td class="hint-text">scrip spent</td><td>${snap.team.scripSpent}</td></tr></table>`;
+      <tr><td class="hint-text">gold spent</td><td>${snap.team.scripSpent}</td></tr></table>`;
 
-    if (!this.runRecorded && this.recordDeadline !== null) {
+    if (!this.runRecorded && this.defeatIsHost && this.recordDeadline !== null) {
       const left = Math.max(0, this.recordDeadline - frame.now);
       this.recordCountdown.textContent = `auto-records in ${Math.ceil(left)}s`;
       if (left <= 0) this.submitRecord();
@@ -877,7 +918,7 @@ export class UIController {
   private submitRecord(): void {
     if (this.runRecorded) return;
     this.runRecorded = true;
-    this.recordCountdown.textContent = 'recorded';
+    this.recordCountdown.textContent = this.defeatIsHost ? 'recorded' : 'waiting for the host…';
     this.recordBtn.disabled = true;
     this.partyNameInput.disabled = true;
     this.cb.recordRun(this.partyNameInput.value.trim() || this.partyNameInput.value);
@@ -886,6 +927,7 @@ export class UIController {
   /** Called by the shell once the record round-trips with ranked entries. */
   showDefeatBoard(rows: LeaderboardRow[], ownName: string, ownCallsign: string): void {
     this.recordedRows = rows;
+    this.recordCountdown.textContent = 'recorded';
     const myIndex = rows.findIndex((r) => r.name === ownName);
     const lo = Math.max(0, myIndex - 3);
     const hi = Math.min(rows.length, myIndex + 4);

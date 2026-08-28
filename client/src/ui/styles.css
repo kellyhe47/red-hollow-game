@@ -147,7 +147,7 @@ html, body {
   position: absolute; left: clamp(42px, 6vw, 112px); top: 50%; z-index: 20;
   width: 438px; transform: translateY(-50%) scale(var(--title-scale)); transform-origin: left center;
 }
-.tl-crest { display: flex; align-items: center; gap: 11px; margin: 0 0 13px 2px; color: #bb8962; text-transform: uppercase; }
+.tl-crest { display: flex; align-items: center; gap: 11px; margin: 0 0 24px 2px; color: #bb8962; text-transform: uppercase; }
 .tl-crest-mark {
   position: relative; display: grid; place-items: center; width: 38px; height: 38px;
   border: 1px solid rgba(201, 118, 47, .6); transform: rotate(45deg); background: rgba(24, 11, 5, .78);
@@ -191,7 +191,7 @@ html, body {
 .title-command::before { left: -2px; } .title-command::after { right: -2px; }
 .tl-command-head { display: flex; justify-content: space-between; padding-bottom: 11px; border-bottom: 1px solid rgba(128, 68, 32, .37); font-size: 8px; letter-spacing: .25em; text-transform: uppercase; color: #75503a; }
 .tl-online { display: flex; align-items: center; gap: 6px; color: #9b704e; }
-.tl-online i { display: block; width: 4px; height: 4px; border-radius: 50%; background: #ce7a36; box-shadow: 0 0 7px #e49a50; }
+.tl-online i { display: block; width: 5px; height: 5px; border-radius: 50%; background: #d1843d; box-shadow: 0 0 10px #f1a956; animation: tl-signal 2.7s ease-in-out infinite; }
 .title-account { margin-top: 13px; }
 .tl-account-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
 .tl-label { font-size: 9px; letter-spacing: .32em; text-transform: uppercase; color: #bd7743; }
@@ -271,6 +271,7 @@ html, body {
 
 .lobby-screen { display: flex; align-items: center; justify-content: center; background: rgba(10, 5, 3, 0.72); }
 .lobby-panel { width: 760px; }
+.lobby-panel > .rh-btn { margin-bottom: 14px; }
 .join-code-row { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
 .join-code {
   font-size: 30px; letter-spacing: 0.35em; color: var(--lantern); cursor: pointer;
@@ -314,20 +315,20 @@ html, body {
 
 .shop-bar {
   position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
-  display: flex; gap: 12px; align-items: flex-end;
+  display: flex; gap: 12px; align-items: stretch;
   padding: 12px 18px 14px;
   background: linear-gradient(0deg, rgba(18, 8, 4, 0.94), rgba(18, 8, 4, 0.6) 80%, transparent);
   border-radius: 8px 8px 0 0;
 }
 .shop-item {
-  width: 86px; text-align: center; cursor: pointer; position: relative;
+  width: 92px; text-align: center; cursor: pointer; position: relative;
   border: 1px solid var(--sienna); border-radius: 6px;
   background: rgba(28, 15, 7, 0.9); padding: 8px 6px 6px;
   transition: border-color 0.12s, box-shadow 0.12s, transform 0.15s;
 }
 .shop-item img { width: 52px; height: 52px; }
 .shop-item .cost { font-size: 13px; color: var(--lantern); }
-.shop-item .nm { font-size: 10.5px; color: var(--dim); letter-spacing: 0.04em; text-transform: uppercase; }
+.shop-item .nm { font-size: 10.5px; color: var(--dim); letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
 .shop-item:hover { border-color: var(--lantern); }
 .shop-item.selected { border-color: var(--lantern); box-shadow: 0 0 16px rgba(255, 179, 71, 0.5); transform: translateY(-6px); }
 .shop-item.unaffordable { opacity: 0.45; cursor: default; }
@@ -393,7 +394,7 @@ html, body {
 }
 /* Unspent-skill-point nudge: the picker is a hidden key, so say the key. */
 .sp-prompt {
-  position: absolute; bottom: 112px; z-index: 3; left: 50%; transform: translateX(-50%);
+  position: absolute; bottom: 142px; z-index: 3; left: 50%; transform: translateX(-50%);
   white-space: nowrap; font-size: 13px; color: var(--parchment);
   background: rgba(24, 12, 6, 0.95); border: 1px solid var(--lantern); border-radius: 4px;
   padding: 5px 12px; pointer-events: auto; cursor: pointer;
@@ -495,6 +496,30 @@ html, body {
 .leaderboard-screen { display: flex; align-items: center; justify-content: center; background: rgba(10, 5, 3, 0.88); }
 .leaderboard-panel { width: 720px; max-height: 80vh; display: flex; flex-direction: column; }
 .leaderboard-panel .board-panel { flex: 1; max-height: 56vh; }
+
+/* Wave-1 controls card: bottom-left, darker than the other overlays so it
+   reads as a panel rather than a floating hint. */
+.howto-note {
+  position: absolute; left: 18px; bottom: 18px;
+  background: rgba(10, 5, 2, 0.94); border: 1px solid var(--sienna); border-radius: 6px;
+  padding: 10px 14px 11px; font-size: 13px; line-height: 1.75; color: var(--parchment);
+  letter-spacing: 0.04em; pointer-events: none;
+}
+.howto-note .howto-title {
+  font-size: 10.5px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--dim); margin-bottom: 4px;
+}
+.howto-note b { color: var(--lantern); font-weight: normal; }
+
+/* Centred above the shop bar, and above BOTH the ghost-invalid note (130px)
+   and the skill-point nudge (142px) — it used to sit under the latter. */
+.party-pool-note {
+  position: absolute; left: 50%; bottom: 176px; transform: translateX(-50%);
+  white-space: nowrap; font-size: 12.5px; letter-spacing: 0.06em; color: var(--parchment);
+  background: rgba(24, 12, 6, 0.9); border: 1px solid var(--sienna); border-radius: 4px;
+  padding: 4px 12px; pointer-events: none;
+}
+.party-pool-note b { color: var(--lantern); font-weight: normal; }
 
 .ghost-invalid-note {
   position: absolute; left: 50%; bottom: 130px; transform: translateX(-50%);

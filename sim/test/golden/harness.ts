@@ -39,6 +39,11 @@ export function loadFixtures(): Json[] {
 
 const CONFIG_KEY_MAP: Record<string, keyof SimConfig> = {
   defender_aggro_radius: 'defenderAggroRadius',
+  defender_retaliation_seconds: 'defenderRetaliationSeconds',
+  spawn_batch_size: 'spawnBatchSize',
+  monster_tier_waves: 'monsterTierWaves',
+  monster_tier_hp_growth: 'monsterTierHpGrowth',
+  monster_tier_damage_growth: 'monsterTierDamageGrowth',
   planning_duration_seconds: 'planningDurationSeconds',
   first_wave_planning_seconds: 'firstWavePlanningSeconds',
   respawn_delay_seconds: 'respawnDelaySeconds',
@@ -244,6 +249,8 @@ export function buildFixture(fixture: Json): BuiltFixture {
         return sim.tickMedStations(inputs.dt);
       case 'move_defenders':
         return sim.moveDefenders(inputs.dt);
+      case 'spawn_wave':
+        return sim.spawnWave();
       case 'resolve_hero_attack':
         return sim.resolveHeroAttack({
           attackerId: inputs.attack.attacker_id,
@@ -275,6 +282,8 @@ function addMonster(sim: MatchSim, m: Json): void {
     if (m.damage !== undefined) existing.damage = m.damage;
     if (m.base_speed !== undefined) existing.baseSpeed = m.base_speed;
     if (m.current_speed !== undefined) existing.currentSpeed = m.current_speed;
+    if (m.last_shot_by !== undefined) existing.lastShotByDefenderId = m.last_shot_by;
+    if (m.last_shot_at !== undefined) existing.lastShotByDefenderAt = m.last_shot_at;
     return;
   }
   sim.state.monsters.set(m.id, {
@@ -292,6 +301,8 @@ function addMonster(sim: MatchSim, m: Json): void {
     statusEffects: [],
     lastAttackAt: null,
     lastCreditPlayerId: null,
+    lastShotByDefenderId: m.last_shot_by ?? null,
+    lastShotByDefenderAt: m.last_shot_at ?? null,
   });
 }
 

@@ -7,7 +7,7 @@ import { DEFAULT_CONFIG, levelForXp, xpThresholdForLevel, type SimConfig } from 
 import { COLONY_MAP } from './config/map.js';
 import { waveSpec, waveSpecForPlayers } from './config/waves.js';
 import { buildingFootprints, validatePlacementZone } from './placement.js';
-import { MONSTERS } from './config/monsters.js';
+import { MONSTERS, monsterStatsForTier, monsterTierForWave } from './config/monsters.js';
 import { HEROES } from './config/heroes.js';
 import { PLACEABLES, isDefender, isMobileDefender } from './config/placeables.js';
 import { Recorder, type CommandOutcome } from './recorder.js';
@@ -190,13 +190,25 @@ export class MatchSim {
         if (hero.alive) candidates.push({ id: hero.id, pos: hero.pos });
       }
     }
-    // Defenders enter the list only inside the aggro radius (DEC-030). A
-    // colonist standing in the way gets chewed; a turret across the colony
-    // never pulls the wave off the civilians.
+    // A defender enters the list two ways (DEC-030 + DEC-031):
+    //   proximity   — it is standing in my way (aggro radius)
+    //   retaliation — it is SHOOTING me, at any range
+    // Retaliation is not a nicety: both defenders outrange the aggro radius
+    // (colonist 6.0, turret 7.0 vs a 5.0 radius), so proximity alone let them
+    // kill with impunity from outside the only band where a monster would ever
+    // notice them. The radius still exists for the defender that has not fired
+    // — a fresh colonist in a doorway is a wall worth chewing.
     if (!spec.ignoresDefenses) {
+      const retaliating =
+        m.lastShotByDefenderId !== null &&
+        m.lastShotByDefenderAt !== null &&
+        st.simElapsed - m.lastShotByDefenderAt <= this.config.defenderRetaliationSeconds
+          ? m.lastShotByDefenderId
+          : null;
       for (const pl of st.placeables.values()) {
         if (!pl.exists || pl.hp === null || pl.hp <= 0) continue;
-        if (distance(m.pos, pl.pos) <= this.config.defenderAggroRadius) {
+        const inRadius = distance(m.pos, pl.pos) <= this.config.defenderAggroRadius;
+        if (inRadius || pl.id === retaliating) {
           candidates.push({ id: pl.id, pos: pl.pos });
         }
       }
@@ -533,6 +545,11 @@ export class MatchSim {
     const bestDist = distance(d.pos, best.pos);
     this.damageMonster(rec, best, damage);
     best.lastCreditPlayerId = d.placedBy || best.lastCreditPlayerId;
+    // being shot is what pulls aggro (DEC-031): remember the shooter so
+    // selectTarget can turn this monster around even from outside the
+    // proximity radius, which both defenders outrange.
+    best.lastShotByDefenderId = d.id;
+    best.lastShotByDefenderAt = st.simElapsed;
     d.lastFiredAt = st.simElapsed;
     rec.emit({ type: 'defender_fired', defender_id: d.id, target_id: best.id, damage });
     return rec.outcome({
@@ -1210,6 +1227,16 @@ export class MatchSim {
     const st = this.state;
     const tunnel = COLONY_MAP.entryTunnels[tunnelIndex]!;
     const mSpec = MONSTERS[type];
+    // Stat tier for this wave (DEC-032): HP and damage climb every N waves,
+    // bounty does not — that gap is what keeps late waves threatening instead
+    // of drowning in the scrip they pay out.
+    const tier = monsterTierForWave(st.wave.number, this.config.monsterTierWaves);
+    const tuned = monsterStatsForTier(
+      type,
+      tier,
+      this.config.monsterTierHpGrowth,
+      this.config.monsterTierDamageGrowth,
+    );
     // Deterministic jitter so spawns don't stack (R-54: same wave, same result).
     const jx = (((idx * 7) % 5) - 2) * 0.9;
     const jy = (((idx * 3) % 5) - 2) * 0.9;
@@ -1218,17 +1245,19 @@ export class MatchSim {
       id,
       type,
       pos: [tunnel.pos[0] + jx, tunnel.pos[1] + jy],
-      hp: mSpec.hp,
-      maxHp: mSpec.hp,
+      hp: tuned.hp,
+      maxHp: tuned.hp,
       alive: true,
-      damage: mSpec.damage,
-      bounty: mSpec.bounty,
+      damage: tuned.damage,
+      bounty: mSpec.bounty, // never tiered — see SimConfig.monsterTierWaves
       baseSpeed: mSpec.speed,
       currentSpeed: mSpec.speed,
       targetId: null,
       statusEffects: [],
       lastAttackAt: null,
       lastCreditPlayerId: null,
+      lastShotByDefenderId: null,
+      lastShotByDefenderAt: null,
     });
     st.wave.livingMonsterIds.push(id);
     rec.emit({
@@ -1237,6 +1266,10 @@ export class MatchSim {
       monster_type: type,
       pos: [tunnel.pos[0] + jx, tunnel.pos[1] + jy],
       tunnel_id: tunnel.id,
+      tier,
+      hp: tuned.hp,
+      damage: tuned.damage,
+      bounty: mSpec.bounty,
     });
     return id;
   }

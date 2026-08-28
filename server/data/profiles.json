@@ -41,7 +41,7 @@
   },
   "kels": {
     "accountId": "kels",
-    "lifetimeXp": 1140,
+    "lifetimeXp": 1200,
     "level": 7,
     "skillPoints": 2,
     "abilities": {
@@ -52,6 +52,26 @@
   "posecheck": {
     "accountId": "posecheck",
     "lifetimeXp": 0,
+    "level": 1,
+    "skillPoints": 0,
+    "abilities": {
+      "Q": 0,
+      "E": 0
+    }
+  },
+  "sdasd": {
+    "accountId": "sdasd",
+    "lifetimeXp": 280,
+    "level": 3,
+    "skillPoints": 1,
+    "abilities": {
+      "Q": 0,
+      "E": 1
+    }
+  },
+  "test": {
+    "accountId": "test",
+    "lifetimeXp": 50,
     "level": 1,
     "skillPoints": 0,
     "abilities": {

@@ -42,3 +42,26 @@ export const MONSTERS: Record<MonsterType, MonsterSpec> = {
     ignoresDefenses: false, targetsHotspotsOnly: false,
   },
 };
+
+/** Stat tier for a wave (DEC-032): waves 1..N are tier 0, the next N tier 1, and
+ * so on — so the roster toughens *after* every `tierWaves` waves cleared. */
+export function monsterTierForWave(wave: number, tierWaves: number): number {
+  if (tierWaves <= 0) return 0;
+  return Math.max(0, Math.floor((Math.max(1, wave) - 1) / tierWaves));
+}
+
+/** A monster's HP and damage at a given tier. Integers — these are read in the
+ * HUD and in fixtures, and fractional HP reads as a rounding bug. Bounty is not
+ * here on purpose: it never scales (see SimConfig.monsterTierWaves). */
+export function monsterStatsForTier(
+  type: MonsterType,
+  tier: number,
+  hpGrowth: number,
+  damageGrowth: number,
+): { hp: number; damage: number } {
+  const spec = MONSTERS[type];
+  return {
+    hp: Math.round(spec.hp * Math.pow(1 + hpGrowth, tier)),
+    damage: Math.round(spec.damage * Math.pow(1 + damageGrowth, tier)),
+  };
+}

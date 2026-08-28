@@ -44,6 +44,11 @@ export interface MonsterState {
   lastAttackAt: number | null;
   /** Player credited for the last damage (kill credit: R-40; turret → placer). */
   lastCreditPlayerId: string | null;
+  /** Defender (colonist/turret) that last shot this monster, and when — a
+   * monster under fire turns on whatever is shooting it even from outside the
+   * proximity aggro radius (DEC-031). Both clear when the memory lapses. */
+  lastShotByDefenderId: string | null;
+  lastShotByDefenderAt: number | null;
 }
 
 export interface HeroState {

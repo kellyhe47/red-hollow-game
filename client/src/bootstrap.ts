@@ -16,10 +16,12 @@ import { ArtResolver, ChainResolver, PlaceholderResolver } from './art/resolver.
 import { MatchViewBinder } from './view/binder.js';
 import { OccluderFader } from './view/occlusion.js';
 import { InputController } from './input/input.js';
+import { TouchControls, prefersTouchControls } from './input/touch-controls.js';
 import { UIController } from './ui/screens.js';
 import { FeelAudio } from './feel/audio.js';
 import { VfxSystem } from './feel/vfx.js';
 import { SoloAuthority } from './authority/solo.js';
+import { applyLightBudget } from './render/light-budget.js';
 import type { Authority } from './authority/authority.js';
 
 export interface CoopConnector {
@@ -32,6 +34,10 @@ export interface CoopConnector {
  * buildings still occlude characters, which is the exact behaviour a ground
  * marker must NOT have. See the note where the ghost is built. */
 const PLACEMENT_MARKER_GROUP = 3;
+
+/** The authored camera distance (environment.ts), i.e. the framing on a
+ * desktop-shaped viewport. fitCameraToViewport() scales up from here. */
+const BASE_CAMERA_RADIUS = 26;
 
 /** Muzzle anchor per defender: how high on the body the weapon sits, how far
  * along the aim line to push the flash so it reads off the barrel instead of
@@ -55,6 +61,8 @@ export class GameShell {
   readonly binder: MatchViewBinder;
   readonly input: InputController;
   readonly ui: UIController;
+  /** On-screen sticks and ability buttons; null on pointer-driven devices. */
+  readonly touch: TouchControls | null;
   readonly audio = new FeelAudio();
   readonly vfx: VfxSystem;
 
@@ -87,8 +95,22 @@ export class GameShell {
   ) {
     this.canvas = canvas;
     this.engine = engine ?? new Engine(canvas, true, { adaptToDeviceRatio: true });
+    // adaptToDeviceRatio renders at the full device pixel ratio, which is 3 on
+    // most phones — nine times the fragments of a CSS-pixel buffer, for a
+    // scene that is already fill-heavy. Cap the effective ratio at 2; the
+    // difference is invisible at arm's length and it is the single biggest
+    // frame-rate win on mobile.
+    if (!engine && prefersTouchControls()) {
+      const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+      if (dpr > 2) this.engine.setHardwareScalingLevel(dpr / 2);
+    }
     this.scene = new Scene(this.engine);
     this.env = buildEnvironment(this.scene, { lite: typeof location !== 'undefined' && new URLSearchParams(location.search).has('lite') });
+    // Must run after the environment is built and stay running afterwards: the
+    // township asks for more light slots than a 16-uniform-block GPU (every
+    // phone, every iOS browser) can compile, and over the limit the meshes do
+    // not dim — they never draw at all. See render/light-budget.ts.
+    applyLightBudget(this.scene);
     this.binder = new MatchViewBinder(
       this.scene,
       new ChainResolver([new ArtResolver(), new PlaceholderResolver()]),
@@ -175,6 +197,13 @@ export class GameShell {
       peekProfile: (callsign) => SoloAuthority.peekProfile(callsign),
       setVolume: (v) => this.audio.setVolume(v),
     });
+
+    // Mounted only on touch hardware. The menu button is routed through the
+    // same edge the ESC key produces so there is exactly one open/close path.
+    this.touch = prefersTouchControls()
+      ? new TouchControls(uiRoot, this.input, () => this.input.pressVirtual('esc'))
+      : null;
+    if (this.touch) document.body.classList.add('rh-touch');
   }
 
   start(): void {
@@ -188,7 +217,48 @@ export class GameShell {
       this.frame(elapsed);
       this.scene.render();
     });
-    window.addEventListener('resize', () => this.engine.resize());
+    window.addEventListener('resize', () => {
+      this.engine.resize();
+      this.fitCameraToViewport();
+    });
+    // orientationchange fires before the new size is readable on iOS, so the
+    // resize above misses the rotation; re-fit on the next frame.
+    window.addEventListener('orientationchange', () => {
+      window.setTimeout(() => {
+        this.engine.resize();
+        this.fitCameraToViewport();
+      }, 120);
+    });
+    this.fitCameraToViewport();
+  }
+
+  /**
+   * The camera is an ArcRotateCamera with a FIXED VERTICAL field of view, so
+   * how much of the colony is visible SIDEWAYS is purely a function of the
+   * viewport aspect. On a 16:9 desktop the locked radius of 26 frames the map;
+   * on a 375x812 phone held upright the aspect is 0.46 and the same radius
+   * shows barely a street's width — the player cannot see a monster until it
+   * is already on them.
+   *
+   * So pull the camera back on narrow viewports, enough to restore roughly the
+   * horizontal coverage the framing was authored for. Capped, because past a
+   * point the heroes become specks; a portrait phone is playable, landscape is
+   * still the better way to hold it.
+   */
+  private fitCameraToViewport(): void {
+    const cam = this.env.camera;
+    const aspect = this.engine.getAspectRatio(cam);
+    if (!Number.isFinite(aspect) || aspect <= 0) return;
+    const REFERENCE_ASPECT = 1.6; // what the radius of 26 was framed against
+    const MAX_PULLBACK = 1.85;
+    const pull = Math.min(MAX_PULLBACK, Math.max(1, REFERENCE_ASPECT / aspect));
+    const radius = BASE_CAMERA_RADIUS * pull;
+    // The radius is locked at both limits (the camera is not user-orbitable),
+    // so all three have to move together or the assignment is clamped away.
+    cam.lowerRadiusLimit = null;
+    cam.upperRadiusLimit = null;
+    cam.radius = radius;
+    cam.lowerRadiusLimit = cam.upperRadiusLimit = radius;
   }
 
   private setAuthority(a: Authority): void {
@@ -198,6 +268,7 @@ export class GameShell {
   }
 
   private leaveToTitle(): void {
+    this.touch?.setPhase('off');
     this.authority?.leave();
     this.authority = null;
     this.binder.sync(emptySnapshot(), 0);
@@ -248,6 +319,10 @@ export class GameShell {
     }
     if (edges.n) this.ui.toggleLevelup();
 
+    // The aim stick publishes a direction; the controller needs the hero to
+    // turn that into the ground POINT every caller here already expects.
+    if (hero) this.input.setHeroPos(hero.pos);
+
     if (hero) {
       const cursor = this.input.cursorGround;
       const aim: [number, number] = [cursor[0] - hero.pos[0], cursor[1] - hero.pos[1]];
@@ -296,6 +371,15 @@ export class GameShell {
     const aiming = snap.phase === 'combat' && !this.interstitialActive && !this.ui.escOpen;
     this.canvas.classList.toggle('combat-aim', aiming);
 
+    // Same gate for the on-screen sticks: a stick left live over the ESC menu
+    // or the wave interstitial would swallow the taps meant for those panels.
+    if (this.touch) {
+      const blocked = this.interstitialActive || this.ui.escOpen || this.ui.levelupOpen;
+      this.touch.setPhase(
+        blocked ? 'off' : snap.phase === 'combat' ? 'combat' : snap.phase === 'planning' ? 'planning' : 'off',
+      );
+    }
+
     this.ui.update(
       {
         snapshot: snap,
@@ -331,7 +415,12 @@ export class GameShell {
         case 'combat_started':
           if (!this.aimHintShown) {
             this.aimHintShown = true;
-            this.ui.toast('Hold LEFT-CLICK to attack — aim with the cursor', 'info');
+            this.ui.toast(
+              this.touch
+                ? 'Right thumb aims and fires — left thumb moves'
+                : 'Hold LEFT-CLICK to attack — aim with the cursor',
+              'info',
+            );
           }
           this.selectedShopItem = null;
           this.clearGhost();

@@ -211,7 +211,7 @@
     },
     {
       "id": "B-018",
-      "statement": "Placeable combat effects: a spike trap deals 30 damage per monster crossing and breaks after 10 triggers; a dynamite trap deals 150 AoE damage exactly once then is removed; a defender damages the nearest living monster in range (turret 20 at range 8)",
+      "statement": "Placeable combat effects: a spike trap deals 30 damage per monster crossing and breaks after 10 triggers; a dynamite trap deals 150 AoE damage exactly once then is removed; a defender damages the nearest living monster in range (turret 20 at range 7)",
       "traces_to": [
         "DEC-023"
       ],
@@ -257,6 +257,28 @@
       "statement": "A Colonist is a mobile defender: its pistol uses the nearest-living-monster-in-range rule at its own numbers (12 damage, range 6), it advances only on monsters it can engage without leaving the leash radius of the post it was placed on, and it walks back to that post when nothing is in reach",
       "traces_to": [
         "DEC-030"
+      ],
+      "required_case_types": [
+        "happy",
+        "boundary"
+      ]
+    },
+    {
+      "id": "B-023",
+      "statement": "A monster shot by a defender turns on that defender regardless of the proximity aggro radius, and returns to its objective once the shooting stops and the retaliation memory lapses",
+      "traces_to": [
+        "DEC-031"
+      ],
+      "required_case_types": [
+        "happy",
+        "negative_control"
+      ]
+    },
+    {
+      "id": "B-024",
+      "statement": "Monster HP and damage gain a tier every `monsterTierWaves` waves (+15% HP, +10% damage per tier, compounding, applied at spawn); bounty never tiers, so the scrip a wave pays out does not rise with the threat it poses",
+      "traces_to": [
+        "DEC-032"
       ],
       "required_case_types": [
         "happy",

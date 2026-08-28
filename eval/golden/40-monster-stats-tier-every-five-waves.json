@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "G-040",
+  "name": "monster-stats-tier-every-five-waves",
+  "why": "Wave 6 is the first wave of tier 1: a shambler spawns with 15% more HP (60 -> 69) and 10% more damage (10 -> 11), while its bounty stays at the roster value of 10. The flat bounty is the entire mechanism — bounty and monster count already scale together, so without this the HP a player must kill per scrip earned FALLS as the run goes on and late waves get easier, not harder.",
+  "covers": ["B-024"],
+  "case_type": "happy",
+  "traces_to": ["DEC-032"],
+  "defends_against": "Scaling bounty alongside HP (which cancels the pressure out entirely), or scaling maxHp but not hp so monsters spawn pre-damaged.",
+  "time_sensitive": false,
+  "given": {
+    "inputs": {},
+    "preexisting_state": {
+      "match": { "phase": "combat" },
+      "wave": { "number": 6 }
+    },
+    "configuration": {
+      "spawn_batch_size": 1,
+      "monster_tier_waves": 5,
+      "monster_tier_hp_growth": 0.15,
+      "monster_tier_damage_growth": 0.1
+    },
+    "clock": {}
+  },
+  "when": { "operation": "spawn_wave", "input_refs": [] },
+  "expect": {
+    "exact": {
+      "result": { "wave": 6, "spawned": ["m1"], "queued": 14 },
+      "state_changes": [],
+      "emitted_events": [
+        { "type": "monster_spawned", "monster_id": "m1", "monster_type": "shambler", "pos": [41, -5.1], "tunnel_id": "tunnel_e", "tier": 1, "hp": 69, "damage": 11, "bounty": 10 },
+        { "type": "wave_spawned", "wave": 6, "count": 15 }
+      ],
+      "external_calls": []
+    },
+    "properties": []
+  }
+}

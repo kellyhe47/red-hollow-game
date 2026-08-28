@@ -32,6 +32,7 @@ def dist(a, b):
 
 
 DEFAULT_DEFENDER_AGGRO_RADIUS = 5.0
+DEFAULT_DEFENDER_RETALIATION_S = 3.0
 
 
 def derive_target(fx):
@@ -47,13 +48,19 @@ def derive_target(fx):
         if m["type"] == "burrower" and c["kind"] != "hotspot":
             continue
         cands.append(c)
-    # defenders join the list by proximity only (DEC-030); burrowers ignore them
+    # defenders join by proximity (DEC-030) OR because they are shooting this
+    # monster (DEC-031); burrowers ignore them entirely
     if m["type"] != "burrower":
-        radius = fx["given"].get("configuration", {}).get(
-            "defender_aggro_radius", DEFAULT_DEFENDER_AGGRO_RADIUS
-        )
+        cfg = fx["given"].get("configuration", {})
+        radius = cfg.get("defender_aggro_radius", DEFAULT_DEFENDER_AGGRO_RADIUS)
+        window = cfg.get("defender_retaliation_seconds", DEFAULT_DEFENDER_RETALIATION_S)
+        now = fx["given"].get("clock", {}).get("sim_elapsed", 0)
+        shot_by, shot_at = m.get("last_shot_by"), m.get("last_shot_at")
+        retaliating = shot_by if shot_at is not None and now - shot_at <= window else None
         for d in g.get("defenders", []):
-            if d.get("hp", 0) > 0 and dist(m["pos"], d["pos"]) <= radius:
+            if d.get("hp", 0) <= 0:
+                continue
+            if dist(m["pos"], d["pos"]) <= radius or d["id"] == retaliating:
                 cands.append(d)
     # ties: lowest id lexicographic
     best = min(cands, key=lambda c: (round(dist(m["pos"], c["pos"]), 9), c["id"]))
@@ -61,7 +68,7 @@ def derive_target(fx):
 
 
 # --- targeting fixtures G-001..G-005, G-032 ---
-for fid in ["G-001", "G-002", "G-003", "G-004", "G-005", "G-032"]:
+for fid in ["G-001", "G-002", "G-003", "G-004", "G-005", "G-032", "G-038", "G-039"]:
     fx = load(fid)
     tid, d = derive_target(fx)
     r = fx["expect"]["exact"]["result"]
@@ -401,6 +408,32 @@ for fid in ["G-036", "G-037"]:
           dist(got["pos"], fx["given"]["inputs"]["defender"]["placement_pos"]) <= COLONIST["leash"] + 1e-9)
     check(fid, "moved count matches whether it actually stepped",
           r["moved"] == (0 if got["pos"] == fx["given"]["inputs"]["defender"]["pos"] else 1))
+
+# --- DEC-032 monster stat tiers G-040/G-041 -------------------------------
+# Roster baselines restated so this is a derivation, not a read-back.
+BASE_HP = {"shambler": 60, "ravager": 40, "spitter": 50, "burrower": 80, "bull_behemoth": 400}
+BASE_DMG = {"shambler": 10, "ravager": 8, "spitter": 12, "burrower": 15, "bull_behemoth": 40}
+
+for fid in ["G-040", "G-041"]:
+    fx = load(fid)
+    cfg = fx["given"]["configuration"]
+    wave = fx["given"]["preexisting_state"]["wave"]["number"]
+    tier_waves = cfg["monster_tier_waves"]
+    hp_g, dmg_g = cfg["monster_tier_hp_growth"], cfg["monster_tier_damage_growth"]
+    # the step lands after N waves cleared: waves 1..N are tier 0
+    tier = max(0, (max(1, wave) - 1) // tier_waves)
+    spawn = next(e for e in fx["expect"]["exact"]["emitted_events"] if e["type"] == "monster_spawned")
+    mtype = spawn["monster_type"]
+    check(fid, "tier derived from the wave", spawn["tier"] == tier)
+    check(fid, "hp = round(base * (1+g)^tier)",
+          spawn["hp"] == round(BASE_HP[mtype] * (1 + hp_g) ** tier))
+    check(fid, "damage = round(base * (1+g)^tier)",
+          spawn["damage"] == round(BASE_DMG[mtype] * (1 + dmg_g) ** tier))
+    # THE invariant: the payout never tiers, which is what creates the pressure
+    check(fid, "bounty is the flat roster value, never tiered",
+          spawn["bounty"] == BOUNTIES[mtype])
+    # and a tiered monster is not a pre-damaged one
+    check(fid, "spawns at full health", spawn["hp"] >= BASE_HP[mtype])
 
 # --- manifest coverage: every behavior's required roles present ---
 manifest = json.loads((Path(__file__).parent / "golden-manifest.json").read_text())
