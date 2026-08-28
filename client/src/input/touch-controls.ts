@@ -7,7 +7,8 @@
 // vector, an aim vector and a "basic held" flag.
 //   · left thumb  — floating move stick (pans the camera during planning,
 //                   drives the hero during combat)
-//   · right thumb — floating aim stick; holding it fires, releasing stops
+//   · right thumb — TAP to shoot at the spot you touched, or hold and drag to
+//                   aim continuously; releasing stops the fire
 //   · buttons     — Q, E and the menu, sized to the 44px touch target minimum
 //
 // Both sticks are FLOATING: the base is placed wherever the thumb lands inside
@@ -15,6 +16,13 @@
 // phone however they like. The zones themselves are transparent and only claim
 // the pointer while a stick is engaged, so taps still reach the canvas — that
 // matters in planning, where a tap on the ground is how a building is placed.
+//
+// The aim side is deliberately TWO controls in one. A tap is read as "shoot
+// there": the touch point is projected onto the ground and becomes the aim, so
+// a player can just poke the monster they want dead. Only once the thumb slides
+// past the dead zone does it become a stick, at which point the DIRECTION of
+// the deflection takes over. Taps outside both zones reach the canvas and are
+// handled the same way by InputController, so the whole screen shoots.
 
 import type { InputController } from './input.js';
 
@@ -41,6 +49,8 @@ interface Stick {
   pointerId: number | null;
   origin: [number, number];
   value: [number, number];
+  /** Set once the thumb clears the dead zone: this press is a stick, not a tap. */
+  dragged: boolean;
 }
 
 export class TouchControls {
@@ -149,6 +159,7 @@ export class TouchControls {
       pointerId: null,
       origin: [0, 0],
       value: [0, 0],
+      dragged: false,
     };
 
     root.addEventListener('pointerdown', (e) => {
@@ -156,6 +167,14 @@ export class TouchControls {
       e.preventDefault();
       stick.pointerId = e.pointerId;
       stick.origin = [e.clientX, e.clientY];
+      stick.dragged = false;
+      if (kind === 'aim') {
+        // Treat the press as a shot at that spot straight away. If the thumb
+        // goes on to drag, the stick direction takes over below; if it does
+        // not, this WAS the whole input and the latch fires it.
+        this.input.aimAtScreenPoint(e.clientX, e.clientY);
+        this.input.tapFire();
+      }
       const r = root.getBoundingClientRect();
       base.style.left = `${e.clientX - r.left}px`;
       base.style.top = `${e.clientY - r.top}px`;
@@ -189,7 +208,7 @@ export class TouchControls {
       this.release(stick);
       if (kind === 'move') this.input.setVirtualMove(0, 0);
       else {
-        this.input.setVirtualAim(null);
+        this.input.parkAim();
         this.input.setVirtualFire(false);
       }
     };
@@ -209,12 +228,18 @@ export class TouchControls {
       this.input.setVirtualMove(live ? x : 0, live ? -y : 0);
       return;
     }
-    // A tap with no drag still has to shoot — a player flicking at something
-    // right on top of them never builds enough deflection to clear the dead
-    // zone, and "tap does nothing" reads as a broken button.
+    // Holding fires for as long as the thumb is down, however it got there.
     this.input.setVirtualFire(true);
-    if (live) this.input.setVirtualAim([x, -y]);
-    else if (fresh) this.input.setVirtualAim(null); // keep the last facing
+    if (live) {
+      // Past the dead zone this is a stick: the DIRECTION of deflection wins
+      // over the point that was originally tapped.
+      stick.dragged = true;
+      this.input.setVirtualAim([x, -y]);
+    } else if (fresh) {
+      // Still a tap. Clear the stick so the aim falls through to the ground
+      // point the press just set (see the pointerdown handler).
+      this.input.setVirtualAim(null);
+    }
   }
 
   private release(stick: Stick): void {

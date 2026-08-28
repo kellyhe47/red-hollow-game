@@ -9,12 +9,22 @@
 // setVirtualFire / pressVirtual). Virtual state is merged on read rather than
 // replacing the keyboard path, so a hybrid device (a laptop with a touchscreen)
 // keeps both working.
+//
+// TAP TO SHOOT: on touch there is no resting cursor, so a tap has to carry both
+// halves of a mouse click — where to aim and the trigger. Any tap on the world
+// (or in the aim zone) points the hero at that ground spot and fires; the aim
+// stick only overrides while a thumb is actually deflecting it.
 
 import '@babylonjs/core/Culling/ray'; // side-effect: enables scene.createPickingRay
 import { Scene } from '@babylonjs/core/scene';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Plane } from '@babylonjs/core/Maths/math.plane';
 import type { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
+
+/** How long a tap keeps the trigger down. Two frames at 60fps plus headroom:
+ * long enough that no sample can miss it, short enough that it never reads as
+ * an auto-fire the player did not ask for. */
+const TAP_FIRE_MS = 90;
 
 export class InputController {
   private keys = new Set<string>();
@@ -34,6 +44,9 @@ export class InputController {
   private escEdge = false;
   private clickEdge: [number, number] | null = null;
   private mouseHeld = false;
+  /** Wall-clock ms until which a tap keeps the trigger down. */
+  private fireLatchUntil = 0;
+  private canvas: HTMLCanvasElement | null = null;
 
   constructor(
     private readonly scene: Scene,
@@ -41,6 +54,7 @@ export class InputController {
   ) {}
 
   attach(canvas: HTMLCanvasElement): void {
+    this.canvas = canvas;
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       const target = e.target as HTMLElement | null;
@@ -66,7 +80,14 @@ export class InputController {
       if (e.button !== 0) return; // left only; right stays free
       this.mouseHeld = true;
       const p = this.projectToGround(e.offsetX, e.offsetY);
-      if (p) this.clickEdge = p;
+      if (p) {
+        this.clickEdge = p;
+        // A touch produces no pointermove before the press, so without this the
+        // hero would fire at wherever the pointer last happened to be — which
+        // on a phone is the origin. The press IS the aim.
+        this.pointerGround = p;
+      }
+      this.tapFire();
     });
     // release is watched on window, not the canvas: letting go over the HUD (or
     // off-window) must never leave the hero firing forever.
@@ -97,6 +118,45 @@ export class InputController {
 
   setVirtualFire(held: boolean): void {
     this.virtualFire = held;
+  }
+
+  /**
+   * Point the hero at a screen position — a tap target rather than a stick
+   * direction. Returns false if the ray misses the ground plane (a tap on the
+   * cavern ceiling), in which case the previous aim stands.
+   */
+  aimAtScreenPoint(clientX: number, clientY: number): boolean {
+    const rect = this.canvas?.getBoundingClientRect();
+    if (!rect) return false;
+    const p = this.projectToGround(clientX - rect.left, clientY - rect.top);
+    if (!p) return false;
+    this.pointerGround = p;
+    return true;
+  }
+
+  /**
+   * Freeze wherever the hero is currently aiming as an absolute ground point
+   * and let go of the stick.
+   *
+   * Without this, releasing the aim stick drops back to the last TAP target,
+   * so the hero would visibly snap round to a spot the player had already
+   * aimed away from. Called on stick release.
+   */
+  parkAim(): void {
+    this.pointerGround = this.cursorGround;
+    this.virtualAim = null;
+  }
+
+  /**
+   * Hold the trigger down briefly after a tap.
+   *
+   * basicHeld() is sampled once a frame, so a quick tap whose press and release
+   * both land between two samples would fire nothing at all — the faster the
+   * tap, the more likely it is to be swallowed. The latch guarantees at least
+   * one frame of held trigger, which is all the sim needs to start a shot.
+   */
+  tapFire(): void {
+    this.fireLatchUntil = performance.now() + TAP_FIRE_MS;
   }
 
   /** Fire the edge a key press would have produced. */
@@ -145,7 +205,12 @@ export class InputController {
 
   /** Held left mouse button is the basic attack; SPACE kept as a legacy alias. */
   basicHeld(): boolean {
-    return this.mouseHeld || this.virtualFire || this.keys.has(' ');
+    return (
+      this.mouseHeld ||
+      this.virtualFire ||
+      performance.now() < this.fireLatchUntil ||
+      this.keys.has(' ')
+    );
   }
 
   /** Edge-triggered ability/menu presses; consumed once per frame. */
