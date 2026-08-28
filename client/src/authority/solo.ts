@@ -6,11 +6,20 @@ import {
   MatchSim,
   snapshotMatchState,
   type HeroClass,
+  type LeaderboardEntry,
   type SimEvent,
   type StateSnapshot,
 } from '@red-hollow/sim';
 import type { Authority, FrameInput, LeaderboardRow, LobbyView } from './authority.js';
 import { LocalLeaderboardStore, LocalProfileStore } from './local-stores.js';
+
+/** The server-side board (R-45). Solo play is client-authoritative (R-50), so
+ * the run is simulated here and submitted afterwards; `CoopConnector` satisfies
+ * this shape. Absent or unreachable, solo falls back to the in-browser board. */
+export interface RemoteBoard {
+  submitRun(entry: LeaderboardEntry): Promise<LeaderboardRow[]>;
+  fetchLeaderboard(): Promise<LeaderboardRow[]>;
+}
 
 export class SoloAuthority implements Authority {
   readonly mode = 'solo' as const;
@@ -25,7 +34,10 @@ export class SoloAuthority implements Authority {
   private input: FrameInput = { moveDir: [0, 0], aimDir: [1, 0], facing: 0, basicHeld: false };
   private inMatch = false;
 
-  constructor(callsign: string) {
+  constructor(
+    callsign: string,
+    private readonly remote?: RemoteBoard,
+  ) {
     this.callsign = callsign;
     this.sim = new MatchSim({
       profileStore: this.profiles,
@@ -123,10 +135,33 @@ export class SoloAuthority implements Authority {
       partyName,
       playerIds: [this.playerId],
     });
-    return (outcome.result as { entries: LeaderboardRow[] }).entries;
+    const local = (outcome.result as { entries: LeaderboardRow[] }).entries;
+    // R-45: one board shared by solo and party runs. The sim has just written
+    // the run to the in-browser store, which is the offline copy (R-50) — the
+    // board everyone else sees lives on the server, so submit there too.
+    const entry = this.board.all().at(-1);
+    if (this.remote && entry) {
+      try {
+        return await this.remote.submitRun(entry);
+      } catch {
+        // server unreachable: the run is still in the local board
+      }
+    }
+    return local;
   }
 
   async fetchLeaderboard(): Promise<LeaderboardRow[]> {
+    if (this.remote) {
+      try {
+        return await this.remote.fetchLeaderboard();
+      } catch {
+        // server unreachable — show the in-browser board
+      }
+    }
+    return this.localRows();
+  }
+
+  private localRows(): LeaderboardRow[] {
     return this.board
       .all()
       .sort((a, b) => b.wave_reached - a.wave_reached || (a.name < b.name ? -1 : 1))

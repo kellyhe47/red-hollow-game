@@ -10,6 +10,9 @@ import { HollowRoom } from './room.js';
 import { JsonLeaderboardStore, JsonProfileStore } from './stores.js';
 
 const PORT = Number(process.env.PORT ?? 2567);
+/** Mirrors sim config `partyNameMaxLength` and the 1-4 player party (R-45). */
+const MAX_PARTY_NAME = 24;
+const MAX_PARTY_SIZE = 4;
 
 const app = express();
 app.use(express.json());
@@ -37,6 +40,39 @@ function mintCode(): string {
 app.get('/health', (_req, res) => res.json({ ok: true, game: 'the-red-hollow' }));
 
 app.get('/leaderboard', (_req, res) => {
+  res.json({ entries: board.ranked() });
+});
+
+/** R-45: solo and party runs share one board. Co-op runs are recorded by the
+ * room's own sim; solo runs are client-authoritative (R-50) and submit here.
+ * Trust-based like the rest of R-44 accounts — validated for shape, not proof. */
+app.post('/leaderboard', (req, res) => {
+  const body = req.body as { name?: unknown; members?: unknown; wave_reached?: unknown };
+
+  const name = typeof body.name === 'string' ? body.name.trim().slice(0, MAX_PARTY_NAME) : '';
+  if (!name) return res.status(400).json({ error: 'name must be a non-empty string' });
+
+  // Non-negative, not positive: the sim starts `wave.number` at 0 and records
+  // whatever it holds at defeat, so a floor of 1 here would drop a run the
+  // co-op path (same sim, server-side) would happily accept.
+  const wave = body.wave_reached;
+  if (typeof wave !== 'number' || !Number.isInteger(wave) || wave < 0) {
+    return res.status(400).json({ error: 'wave_reached must be a non-negative integer' });
+  }
+
+  const raw = body.members;
+  const ok =
+    Array.isArray(raw) &&
+    raw.length >= 1 &&
+    raw.length <= MAX_PARTY_SIZE &&
+    raw.every((m) => typeof m === 'string' && m.trim().length > 0 && m.trim().length <= MAX_PARTY_NAME);
+  if (!ok) return res.status(400).json({ error: `members must be 1-${MAX_PARTY_SIZE} callsigns` });
+
+  const members = (raw as string[])
+    .map((m) => m.trim())
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+  board.record({ name, members, wave_reached: wave });
   res.json({ entries: board.ranked() });
 });
 

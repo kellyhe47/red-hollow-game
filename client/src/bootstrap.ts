@@ -20,11 +20,12 @@ import { TouchControls, prefersTouchControls } from './input/touch-controls.js';
 import { UIController } from './ui/screens.js';
 import { FeelAudio } from './feel/audio.js';
 import { VfxSystem } from './feel/vfx.js';
-import { SoloAuthority } from './authority/solo.js';
+import { SoloAuthority, type RemoteBoard } from './authority/solo.js';
 import { applyLightBudget } from './render/light-budget.js';
-import type { Authority } from './authority/authority.js';
+import type { Authority, LeaderboardRow } from './authority/authority.js';
 
-export interface CoopConnector {
+/** Also satisfies `RemoteBoard`, so a solo match can reach the shared board. */
+export interface CoopConnector extends RemoteBoard {
   host(callsign: string): Promise<Authority>;
   join(callsign: string, code: string): Promise<Authority>;
 }
@@ -149,7 +150,7 @@ export class GameShell {
             this.ui.toast('server unreachable — starting a solo run instead', 'info');
           }
         }
-        this.setAuthority(new SoloAuthority(callsign));
+        this.setAuthority(new SoloAuthority(callsign, this.coop ?? undefined));
       },
       joinGame: async (callsign, code) => {
         this.audio.uiTwang();
@@ -191,6 +192,16 @@ export class GameShell {
       fetchLeaderboard: async () => {
         const a = this.authority;
         if (a) return a.fetchLeaderboard();
+        // No authority yet (S7 opened from Title). R-45 puts the board on the
+        // server and shares it between solo and party runs, so ask the server
+        // directly; the in-browser board is only a fallback for playing offline.
+        if (this.coop) {
+          try {
+            return await this.coop.fetchLeaderboard();
+          } catch {
+            // server unreachable — fall through to the local board
+          }
+        }
         const probe = new SoloAuthority(localStorage.getItem('red-hollow/callsign') ?? 'drifter');
         return probe.fetchLeaderboard();
       },

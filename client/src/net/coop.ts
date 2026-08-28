@@ -3,7 +3,7 @@
 // own hero is locally predicted and server-reconciled (R-52).
 
 import { Client, Room } from 'colyseus.js';
-import { HEROES, type SimEvent, type StateSnapshot } from '@red-hollow/sim';
+import { HEROES, type LeaderboardEntry, type SimEvent, type StateSnapshot } from '@red-hollow/sim';
 import type { Authority, FrameInput, LeaderboardRow, LobbyView } from '../authority/authority.js';
 
 interface FrameMsg {
@@ -17,9 +17,32 @@ interface FrameMsg {
 export function makeCoopConnector(serverUrl: string): {
   host(callsign: string): Promise<Authority>;
   join(callsign: string, code: string): Promise<Authority>;
+  fetchLeaderboard(): Promise<LeaderboardRow[]>;
+  submitRun(entry: LeaderboardEntry): Promise<LeaderboardRow[]>;
 } {
   const httpUrl = serverUrl.replace(/^ws/, 'http');
   return {
+    async fetchLeaderboard(): Promise<LeaderboardRow[]> {
+      const res = await withTimeout(fetch(`${httpUrl}/leaderboard`), 2500);
+      if (!res.ok) throw new Error('leaderboard unavailable');
+      const data = (await res.json()) as { entries: LeaderboardRow[] };
+      return data.entries;
+    },
+
+    /** Solo runs (R-50 client authority) join the shared board through here. */
+    async submitRun(entry: LeaderboardEntry): Promise<LeaderboardRow[]> {
+      const res = await withTimeout(
+        fetch(`${httpUrl}/leaderboard`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(entry),
+        }),
+        2500,
+      );
+      if (!res.ok) throw new Error('leaderboard refused the run');
+      const data = (await res.json()) as { entries: LeaderboardRow[] };
+      return data.entries;
+    },
     async host(callsign: string): Promise<Authority> {
       const res = await withTimeout(fetch(`${httpUrl}/rooms`, { method: 'POST' }), 2500);
       if (!res.ok) throw new Error('server refused to create a room');
