@@ -14,7 +14,6 @@ import { distance, type AbilitySlot, type Vec2 } from '../types.js';
 import type { CommandOutcome, SimEvent } from '../recorder.js';
 import type { MatchSim } from '../match-sim.js';
 
-const TRAP_TRIGGER_RADIUS = 1.2;
 
 export class MatchHost {
   private eventBuffer: SimEvent[] = [];
@@ -236,7 +235,8 @@ export class MatchHost {
       const inside = new Set<string>();
       for (const m of st.monsters.values()) {
         if (!m.alive) continue;
-        if (distance(m.pos, pl.pos) <= TRAP_TRIGGER_RADIUS) inside.add(m.id);
+        const trigger = PLACEABLES[pl.type].triggerRadius ?? 1.2;
+        if (distance(m.pos, pl.pos) <= trigger) inside.add(m.id);
       }
       for (const id of inside) {
         if (!occupancy.has(id) && pl.exists) {

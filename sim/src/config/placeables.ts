@@ -17,6 +17,10 @@ export interface PlaceableSpec {
   damage?: number;
   triggers?: number;
   blastRadius?: number;
+  /** Edge-trigger radius for traps: a monster entering this circle sets it off.
+   * Lives here rather than in the host so the placement ring and the rule that
+   * fires the trap read the same number (DEC-036). */
+  triggerRadius?: number;
   range?: number;
   /** Defender fire cadence in seconds (colonist, turret). */
   fireInterval?: number;
@@ -45,8 +49,8 @@ export const PLACEABLES: Record<PlaceableType, PlaceableSpec> = {
     radius: 0.45,
     mass: 1,
   },
-  spike_trap: { cost: 75, damage: 30, triggers: 10 },
-  dynamite_trap: { cost: 150, damage: 150, blastRadius: 3.0 },
+  spike_trap: { cost: 75, damage: 30, triggers: 10, triggerRadius: 1.2 },
+  dynamite_trap: { cost: 150, damage: 150, blastRadius: 3.0, triggerRadius: 1.2 },
   turret: { cost: 250, hp: 200, damage: 20, range: 7.0, fireInterval: 1.0, radius: 0.6 },
   // healPerSecond must beat the attacker it is meant to sustain, or the bar only
   // ever falls and the station reads as broken (owner report, 2026-08-28). Monster
@@ -64,13 +68,20 @@ export const PLACEABLES: Record<PlaceableType, PlaceableSpec> = {
   med_station: { cost: 200, healPerSecond: 15, healRadius: 8.0, healBudget: 270 },
 };
 
-/** The circle the placement ghost draws for an item, in sim units; 0 for items
- * with no meaningful radius (spike trap). Derived from the spec so the preview
- * can never drift from the rule the way the hand-written table did — it drew a
- * turret at 8 when the turret shot 7, and drew nothing at all for a colonist. */
+/** The circle the placement ghost draws for an item, in sim units. EVERY
+ * placeable has one — a player choosing where to put something is always asking
+ * "what does this cover?", and an item that draws nothing reads as broken
+ * (owner report, 2026-08-28: the spike trap was the last one still silent).
+ *
+ * Derived from the spec so the preview can never drift from the rule the way
+ * the hand-written table did — it drew a turret at 8 when the turret shot 7,
+ * and drew nothing at all for a colonist.
+ *
+ * Order matters: it answers "where does this DO something", so a dynamite trap
+ * shows its 3.0 blast, not the 1.2 circle you have to step in to set it off. */
 export function previewRadius(type: PlaceableType): number {
   const spec = PLACEABLES[type];
-  return spec.healRadius ?? spec.blastRadius ?? spec.range ?? 0;
+  return spec.healRadius ?? spec.blastRadius ?? spec.range ?? spec.triggerRadius ?? 0;
 }
 
 /** Placeables that shoot: driven by defenderTick on their fireInterval. */
