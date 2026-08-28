@@ -48,7 +48,14 @@ export const PLACEABLES: Record<PlaceableType, PlaceableSpec> = {
   spike_trap: { cost: 75, damage: 30, triggers: 10 },
   dynamite_trap: { cost: 150, damage: 150, blastRadius: 3.0 },
   turret: { cost: 250, hp: 200, damage: 20, range: 7.0, fireInterval: 1.0, radius: 0.6 },
-  med_station: { cost: 200, healPerSecond: 5, healRadius: 5.0, healBudget: 270 },
+  // healPerSecond must beat the attacker it is meant to sustain, or the bar only
+  // ever falls and the station reads as broken (owner report, 2026-08-28). Monster
+  // DPS is 8 ravager / 10 shambler / 12 spitter / 15 burrower / 40 behemoth, so 15
+  // out-heals a single light attacker, ties a burrower, and still loses to a
+  // behemoth or to two monsters at once. Budget is unchanged at 270 HP, so the
+  // station delivers the same total repair three times faster: ~18s of continuous
+  // full-rate healing instead of ~54s.
+  med_station: { cost: 200, healPerSecond: 15, healRadius: 5.0, healBudget: 270 },
 };
 
 /** Placeables that shoot: driven by defenderTick on their fireInterval. */

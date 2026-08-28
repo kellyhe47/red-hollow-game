@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "G-042",
   "name": "med-station-repairs-defenders-heroes-first",
-  "why": "A med station repairs colonists and turrets as well as healing heroes, out of one shared budget. On a tick with only 6 HP left in the budget, the wounded hero takes his full 5 and the wounded colonist gets the remaining 1 — heroes are served first, so a dying hero can never lose healing to a defender that sorts earlier.",
+  "why": "A med station repairs colonists and turrets as well as healing heroes, out of one shared budget. On a tick with only 6 HP left, the hero is served first and takes the 4 HP he is actually missing (his own max caps him below the 15/s rate), and only the remaining 2 reach the wounded colonist — heroes first, and budget spent strictly on HP actually restored.",
   "covers": ["B-021"],
   "case_type": "boundary",
   "traces_to": ["DEC-030", "DEC-033"],
@@ -12,7 +12,7 @@
     "inputs": {
       "placeable": { "id": "med1", "type": "med_station", "pos": [0, 0], "budget_remaining": 6, "budget_max": 270 },
       "defender": { "id": "col_1", "type": "colonist", "pos": [2, 0], "hp": 100, "max_hp": 150 },
-      "hero": { "id": "hero_a", "class": "gunslinger", "pos": [1, 0], "hp": 100, "max_hp": 200 },
+      "hero": { "id": "hero_a", "class": "gunslinger", "pos": [1, 0], "hp": 116, "max_hp": 120 },
       "dt": 1.0
     },
     "preexisting_state": { "match": { "phase": "combat" } },
@@ -24,8 +24,8 @@
     "exact": {
       "result": { "healed_total": 6, "expired": ["med1"] },
       "state_changes": [
-        { "entity": "col_1", "field": "hp", "from": 100, "to": 101 },
-        { "entity": "hero_a", "field": "hp", "from": 100, "to": 105 },
+        { "entity": "col_1", "field": "hp", "from": 100, "to": 102 },
+        { "entity": "hero_a", "field": "hp", "from": 116, "to": 120 },
         { "entity": "med1", "field": "budget_remaining", "from": 6, "to": 0 },
         { "entity": "med1", "field": "exists", "from": true, "to": false }
       ],

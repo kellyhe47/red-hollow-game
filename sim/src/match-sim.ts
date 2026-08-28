@@ -1478,7 +1478,7 @@ export class MatchSim {
     if (hero) hero.facing = facing;
   }
 
-  /** Med stations restore 5 HP/s in radius 5 out of a finite 270 HP budget
+  /** Med stations restore 15 HP/s in radius 5 out of a finite 270 HP budget
    * (R-23, DEC-030, DEC-033). The budget is spent in HP ACTUALLY RESTORED, so a
    * full-health target parked on the station costs it nothing, and the last tick
    * is clamped so exactly the budget is delivered before the station expires.

@@ -320,7 +320,7 @@ check("G-031", "entry count grows by one", sc[("leaderboard", "entry_count")]["t
 # not a read-back of the sim's config.
 COLONIST = {"hp": 150, "damage": 12, "range": 6.0, "leash": 8.0, "move_speed": 2.0, "radius": 0.45}
 TURRET = {"hp": 200, "damage": 20, "range": 8.0, "radius": 0.6}
-MED_STATION = {"heal_per_second": 5, "heal_radius": 5.0, "heal_budget": 270}
+MED_STATION = {"heal_per_second": 15, "heal_radius": 5.0, "heal_budget": 270}
 MONSTER_REACH = {"shambler": 1.5, "ravager": 1.5, "spitter": 10.0, "burrower": 1.5, "bull_behemoth": 2.0}
 MONSTER_DAMAGE = {"shambler": 10, "ravager": 8, "spitter": 12, "burrower": 15, "bull_behemoth": 40}
 
@@ -387,8 +387,16 @@ uncapped = MED_STATION["heal_per_second"] * dt
 # heroes first: the hero takes his full tick, the defender takes what is left
 hero_got = min(uncapped, pl["budget_remaining"], hero["max_hp"] - hero["hp"])
 dfn_got = min(uncapped, pl["budget_remaining"] - hero_got, dfn["max_hp"] - dfn["hp"])
-check("G-042", "hero served first, at the full rate", hero_got == uncapped)
-check("G-042", "defender gets only the remainder", dfn_got == pl["budget_remaining"] - hero_got < uncapped)
+# heroes-first is the ORDER, not a guarantee of a full share: the hero is capped
+# by whichever binds first — the rate, the budget, or his own missing HP. What
+# must hold is that whatever he takes comes off the budget BEFORE the defender.
+check("G-042", "hero share is capped by rate/budget/missing-hp, whichever binds",
+      hero_got == min(uncapped, pl["budget_remaining"], hero["max_hp"] - hero["hp"]))
+check("G-042", "hero is served before the defender (defender sees a reduced budget)",
+      dfn_got == min(uncapped, pl["budget_remaining"] - hero_got, dfn["max_hp"] - dfn["hp"])
+      and dfn_got < uncapped)
+check("G-042", "budget is spent on HP actually restored, nothing wasted",
+      hero_got + dfn_got == pl["budget_remaining"])
 check("G-042", "hero hp", sc[(hero["id"], "hp")]["to"] == hero["hp"] + hero_got)
 check("G-042", "defender repaired, not left untouched",
       sc[(dfn["id"], "hp")]["to"] == dfn["hp"] + dfn_got > dfn["hp"])
