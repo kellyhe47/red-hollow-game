@@ -55,8 +55,23 @@ export const PLACEABLES: Record<PlaceableType, PlaceableSpec> = {
   // behemoth or to two monsters at once. Budget is unchanged at 270 HP, so the
   // station delivers the same total repair three times faster: ~18s of continuous
   // full-rate healing instead of ~54s.
-  med_station: { cost: 200, healPerSecond: 15, healRadius: 5.0, healBudget: 270 },
+  // healRadius 5 could not cover the things it repairs: a turret engages to 7
+  // and a colonist roams its full 8-unit leash, so both spent most of a fight
+  // outside the aura and the station read as broken even when correctly placed
+  // (owner report, 2026-08-28). 8.0 covers a turret's whole engagement envelope
+  // and a colonist's entire leash. Budget is unchanged at 270 HP — this widens
+  // WHO can be reached, not how much total repair a station is worth.
+  med_station: { cost: 200, healPerSecond: 15, healRadius: 8.0, healBudget: 270 },
 };
+
+/** The circle the placement ghost draws for an item, in sim units; 0 for items
+ * with no meaningful radius (spike trap). Derived from the spec so the preview
+ * can never drift from the rule the way the hand-written table did — it drew a
+ * turret at 8 when the turret shot 7, and drew nothing at all for a colonist. */
+export function previewRadius(type: PlaceableType): number {
+  const spec = PLACEABLES[type];
+  return spec.healRadius ?? spec.blastRadius ?? spec.range ?? 0;
+}
 
 /** Placeables that shoot: driven by defenderTick on their fireInterval. */
 export function isDefender(type: PlaceableType): boolean {

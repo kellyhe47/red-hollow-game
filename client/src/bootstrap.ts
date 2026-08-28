@@ -10,7 +10,14 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { HEROES, validatePlacementZone, type SimEvent, type StateSnapshot } from '@red-hollow/sim';
+import {
+  HEROES,
+  previewRadius,
+  validatePlacementZone,
+  type PlaceableType,
+  type SimEvent,
+  type StateSnapshot,
+} from '@red-hollow/sim';
 import { buildEnvironment, toV3, type EnvironmentHandles } from './scene/environment.js';
 import { ArtResolver, ChainResolver, PlaceholderResolver } from './art/resolver.js';
 import { MatchViewBinder } from './view/binder.js';
@@ -797,11 +804,10 @@ export class GameShell {
       } else {
         mat.emissiveColor = verdict.valid ? Color3.FromHexString('#c9762f') : Color3.FromHexString('#c0392b');
       }
-      // range preview in sim units: turret 8, med station 5, dynamite blast 3
-      const range =
-        this.selectedShopItem === 'turret' ? 8 :
-        this.selectedShopItem === 'med_station' ? 5 :
-        this.selectedShopItem === 'dynamite_trap' ? 3 : 0;
+      // Radius comes from the spec, never a second hand-written table: the
+      // old one drew a turret at 8 when it shot 7, and drew nothing for a
+      // colonist, so the ring you aimed with disagreed with the rule.
+      const range = previewRadius(this.selectedShopItem as PlaceableType);
       if (this.rangeRing) {
         this.rangeRing.setEnabled(range > 0);
         if (range > 0) {
