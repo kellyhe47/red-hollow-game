@@ -67,6 +67,15 @@ const CARD_RENDER_GROUP = 2;
 const SIL_CAMERA_NUDGE = -0.1;
 /** Width of the HP-bar fill quad. The bar backing is slightly wider (1.6). */
 const HP_FILL_WIDTH = 1.52;
+const HP_FILL_HEALTHY = Color3.FromHexString('#6fbf4a');
+const HP_FILL_HURT = Color3.FromHexString('#d8a33a');
+const HP_FILL_CRITICAL = Color3.FromHexString('#d8543a');
+/** Health -> bar colour: green above half, amber down to a quarter, red below. */
+function hpFillColor(frac: number): Color3 {
+  const f = Math.max(0, Math.min(1, frac));
+  if (f >= 0.5) return Color3.Lerp(HP_FILL_HURT, HP_FILL_HEALTHY, (f - 0.5) / 0.5);
+  return Color3.Lerp(HP_FILL_CRITICAL, HP_FILL_HURT, f / 0.5);
+}
 const DEATH_FALL_S = 0.28;   // fall frame, then slump
 const DEATH_FADE_START_S = 1.0;
 const DEATH_FADE_S = 0.6;    // slump dissolves over this window
@@ -198,14 +207,20 @@ export class MatchViewBinder {
     bar.material = barMat;
     bar.parent = root;
     const fill = MeshBuilder.CreatePlane(`hpfill_${id}`, { width: HP_FILL_WIDTH, height: 0.1 }, this.scene);
-    fill.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    fill.position.y = barY;
-    fill.position.z = -0.01;
+    // Parented to the BAR, not to root, and with no billboardMode of its own.
+    // Both matter: a billboarded quad's visible left-right axis is camera-right,
+    // but `position.x` is expressed in the PARENT's space. Hanging the fill off
+    // root meant sliding it sideways moved it along world X while the bar it is
+    // supposed to sit inside runs along camera-right — under this tilted camera
+    // the fill drifted diagonally off the bar instead of shortening from one
+    // end. As a child of the bar it inherits the billboarded orientation, so its
+    // local X IS the bar's visible horizontal and the offset is correct at any
+    // camera angle.
+    fill.position.z = -0.01; // local to the bar: a hair toward the camera
     const fillMat = new StandardMaterial(`hpfill_mat_${id}`, this.scene);
-    fillMat.emissiveColor = Color3.FromHexString('#d8543a');
     fillMat.diffuseColor = Color3.Black();
     fill.material = fillMat;
-    fill.parent = root;
+    fill.parent = bar;
     return { bar, fill };
   }
 
@@ -848,7 +863,15 @@ export class MatchViewBinder {
         // and refills from one side like a health bar should.
         const f = Math.max(0.02, hpFrac);
         view.hpFill.scaling.x = f;
+        // half the removed width, in the BAR's own space — keeps the left edge
+        // pinned so the bar empties and refills from one side
         view.hpFill.position.x = -(HP_FILL_WIDTH / 2) * (1 - f);
+        // Colour tracks health too. The bar is ~20px on screen; a few percent of
+        // width is not readable on its own, and the owner reported repair as
+        // invisible twice. Hue makes any change legible even when the length
+        // barely moves: green healthy -> amber -> red critical.
+        const fillMat = view.hpFill.material as StandardMaterial;
+        fillMat.emissiveColor.copyFrom(hpFillColor(hpFrac));
       }
       const mat = view.main.material as StandardMaterial;
       const selfLitCard =

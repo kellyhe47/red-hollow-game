@@ -13,8 +13,14 @@ import { MatchViewBinder } from '../src/view/binder.js';
 import { MatchHost, MatchSim, snapshotMatchState } from '@red-hollow/sim';
 
 interface BarView {
-  hpBar: { isEnabled(): boolean } | null;
-  hpFill: { scaling: { x: number }; position: { x: number } } | null;
+  hpBar: ({ isEnabled(): boolean } & object) | null;
+  hpFill: {
+    scaling: { x: number };
+    position: { x: number };
+    parent: unknown;
+    billboardMode: number;
+    material: { emissiveColor: { r: number; g: number; b: number } };
+  } | null;
 }
 const HP_FILL_WIDTH = 1.52;
 /** Where the fill's left edge actually sits, in the bar's local space. */
@@ -86,6 +92,43 @@ describe('placeable HP bar tracks repair, not just damage', () => {
     expect(rights[3]!).toBeLessThan(rights[2]!);     // 100 -> 40 shrinks
     expect(rights[4]!).toBeGreaterThan(rights[3]!);  // 40 -> 100 REFILLS
     expect(rights[5]!).toBeGreaterThan(rights[4]!);  // 100 -> 180 refills
+    engine.dispose();
+  });
+
+  it('the fill rides ON the bar, so its offset axis is the bar\'s own horizontal', () => {
+    // A billboarded quad's visible left-right axis is camera-right, but
+    // position.x is in the PARENT's space. Parented to root, sliding the fill
+    // sideways moved it along world X and it drifted diagonally off the bar
+    // under this tilted camera. Parented to the bar, it inherits the billboard
+    // and local X is the bar's visible horizontal.
+    const { engine, binder, sim, host, views } = scene();
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'turret', pos: [0, 20] });
+    const turret = [...sim.state.placeables.values()][0]!;
+    turret.hp = 100;
+    binder.sync(snapshotMatchState(sim.state), 0);
+    const view = views.get(turret.id)!;
+    expect(view.hpFill!.parent, 'fill is a child of the bar').toBe(view.hpBar);
+    expect(view.hpFill!.billboardMode, 'fill does not billboard independently').toBe(0);
+    engine.dispose();
+  });
+
+  it('colour tracks health so a change is legible even on a 20px bar', () => {
+    const { engine, binder, sim, host, views } = scene();
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'turret', pos: [0, 20] });
+    const turret = [...sim.state.placeables.values()][0]!;
+    const colourAt = (hp: number, t: number) => {
+      turret.hp = hp;
+      binder.sync(snapshotMatchState(sim.state), t);
+      const c = views.get(turret.id)!.hpFill!.material.emissiveColor;
+      return { r: c.r, g: c.g, b: c.b };
+    };
+    const healthy = colourAt(190, 0);
+    const critical = colourAt(20, 0.1);
+    expect(healthy.g, 'healthy reads green-ish').toBeGreaterThan(healthy.r);
+    expect(critical.r, 'critical reads red-ish').toBeGreaterThan(critical.g);
+    // and healing walks it back toward green
+    const recovered = colourAt(190, 0.2);
+    expect(recovered.g).toBeGreaterThan(critical.g);
     engine.dispose();
   });
 
