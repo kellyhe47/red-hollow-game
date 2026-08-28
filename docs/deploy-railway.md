@@ -25,9 +25,24 @@ correctly with no per-service UI configuration:
 
 - `server/package.json` has `start` → Railpack runs it. Already working.
 - `client/package.json` has `build` (Vite, with `prebuild` running `sync-art.mjs`)
-  and `start` (`scripts/serve-static.mjs`). **The `start` script is load-bearing:**
-  without it Railpack falls back to the `dev` script and ships a Vite dev server
-  bound to localhost, which the Railway proxy cannot reach.
+  and `start` (`scripts/serve-static.mjs`, which binds `0.0.0.0:$PORT`).
+
+**A stored Custom Start Command overrides the `start` script.** The client service
+was created with `npm run dev --workspace=@red-hollow/client` saved as its custom
+start command, so it shipped a Vite dev server bound to localhost — unreachable
+through Railway's proxy no matter what domain it has. The build log names this
+explicitly:
+
+```
+↳ Custom start command detected, skipping Caddy start
+Deploy
+  $ npm run dev --workspace=@red-hollow/client
+```
+
+Fix it in **Settings → Deploy → Custom Start Command**: set it to
+`npm run start --workspace=@red-hollow/client`, or clear the field so Railpack
+picks up the `start` script on its own. Adding the `start` script alone does
+**not** override a stored custom command.
 
 Anything that cannot live in a script is a manual UI step, below.
 
