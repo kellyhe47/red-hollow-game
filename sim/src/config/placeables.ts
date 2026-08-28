@@ -51,7 +51,7 @@ export const PLACEABLES: Record<PlaceableType, PlaceableSpec> = {
   },
   spike_trap: { cost: 75, damage: 30, triggers: 10, triggerRadius: 1.2 },
   dynamite_trap: { cost: 150, damage: 150, blastRadius: 3.0, triggerRadius: 1.2 },
-  turret: { cost: 250, hp: 200, damage: 20, range: 7.0, fireInterval: 1.0, radius: 0.6 },
+  turret: { cost: 250, hp: 200, damage: 20, range: 6.5, fireInterval: 1.0, radius: 0.6 },
   // healPerSecond must beat the attacker it is meant to sustain, or the bar only
   // ever falls and the station reads as broken (owner report, 2026-08-28). Monster
   // DPS is 8 ravager / 10 shambler / 12 spitter / 15 burrower / 40 behemoth, so 15
@@ -62,10 +62,11 @@ export const PLACEABLES: Record<PlaceableType, PlaceableSpec> = {
   // healRadius 5 could not cover the things it repairs: a turret engages to 7
   // and a colonist roams its full 8-unit leash, so both spent most of a fight
   // outside the aura and the station read as broken even when correctly placed
-  // (owner report, 2026-08-28). 8.0 covers a turret's whole engagement envelope
-  // and a colonist's entire leash. Budget is unchanged at 270 HP — this widens
-  // WHO can be reached, not how much total repair a station is worth.
-  med_station: { cost: 200, healPerSecond: 15, healRadius: 8.0, healBudget: 270 },
+  // (owner report, 2026-08-28). Trimmed 8.0 -> 7.0 by the owner the same day; it
+  // still covers a turret's whole 6.5 engagement envelope, so a station beside a
+  // turret reaches everything that turret can shoot. Budget is unchanged at
+  // 270 HP — this sets WHO can be reached, not how much repair is on offer.
+  med_station: { cost: 200, healPerSecond: 15, healRadius: 7.0, healBudget: 270 },
 };
 
 /** The circle the placement ghost draws for an item, in sim units. EVERY

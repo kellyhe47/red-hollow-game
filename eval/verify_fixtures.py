@@ -320,7 +320,7 @@ check("G-031", "entry count grows by one", sc[("leaderboard", "entry_count")]["t
 # not a read-back of the sim's config.
 COLONIST = {"hp": 150, "damage": 12, "range": 6.0, "leash": 8.0, "move_speed": 2.0, "radius": 0.45}
 TURRET = {"hp": 200, "damage": 20, "range": 8.0, "radius": 0.6}
-MED_STATION = {"heal_per_second": 15, "heal_radius": 5.0, "heal_budget": 270}
+MED_STATION = {"heal_per_second": 15, "heal_radius": 7.0, "heal_budget": 270}
 MONSTER_REACH = {"shambler": 1.5, "ravager": 1.5, "spitter": 10.0, "burrower": 1.5, "bull_behemoth": 2.0}
 MONSTER_DAMAGE = {"shambler": 10, "ravager": 8, "spitter": 12, "burrower": 15, "bull_behemoth": 40}
 

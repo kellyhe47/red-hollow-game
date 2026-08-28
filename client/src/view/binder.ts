@@ -65,6 +65,8 @@ const CARD_XRAY_GROUP = 1;
 const CARD_RENDER_GROUP = 2;
 /** Residual nudge toward the camera; the group split does the real work. */
 const SIL_CAMERA_NUDGE = -0.1;
+/** Width of the HP-bar fill quad. The bar backing is slightly wider (1.6). */
+const HP_FILL_WIDTH = 1.52;
 const DEATH_FALL_S = 0.28;   // fall frame, then slump
 const DEATH_FADE_START_S = 1.0;
 const DEATH_FADE_S = 0.6;    // slump dissolves over this window
@@ -195,7 +197,7 @@ export class MatchViewBinder {
     barMat.emissiveColor = new Color3(0.1, 0.05, 0.04);
     bar.material = barMat;
     bar.parent = root;
-    const fill = MeshBuilder.CreatePlane(`hpfill_${id}`, { width: 1.52, height: 0.1 }, this.scene);
+    const fill = MeshBuilder.CreatePlane(`hpfill_${id}`, { width: HP_FILL_WIDTH, height: 0.1 }, this.scene);
     fill.billboardMode = Mesh.BILLBOARDMODE_ALL;
     fill.position.y = barY;
     fill.position.z = -0.01;
@@ -837,7 +839,16 @@ export class MatchViewBinder {
         const show = hpFrac < 0.999;
         view.hpBar.setEnabled(show && alive);
         view.hpFill.setEnabled(show && alive);
-        view.hpFill.scaling.x = Math.max(0.02, hpFrac);
+        // Anchor the fill's LEFT edge. CreatePlane centres its geometry on the
+        // origin, so scaling alone shrank the bar symmetrically about its
+        // middle — at half health you got a stripe floating in the centre with
+        // gaps at both ends, which reads as decoration rather than a level and
+        // made repair impossible to see (owner report, 2026-08-28). Shifting by
+        // half the removed width keeps the left edge pinned, so the bar empties
+        // and refills from one side like a health bar should.
+        const f = Math.max(0.02, hpFrac);
+        view.hpFill.scaling.x = f;
+        view.hpFill.position.x = -(HP_FILL_WIDTH / 2) * (1 - f);
       }
       const mat = view.main.material as StandardMaterial;
       const selfLitCard =

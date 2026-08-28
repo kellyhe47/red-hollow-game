@@ -211,7 +211,7 @@
     },
     {
       "id": "B-018",
-      "statement": "Placeable combat effects: a spike trap deals 30 damage per monster crossing and breaks after 10 triggers; a dynamite trap deals 150 AoE damage exactly once then is removed; a defender damages the nearest living monster in range (turret 20 at range 7)",
+      "statement": "Placeable combat effects: a spike trap deals 30 damage per monster crossing and breaks after 10 triggers; a dynamite trap deals 150 AoE damage exactly once then is removed; a defender damages the nearest living monster in range (turret 20 at range 6.5)",
       "traces_to": [
         "DEC-023"
       ],

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "G-028",
   "name": "turret-hits-nearest-in-range",
-  "why": "A turret (range 7) damages the nearest living monster within range on its damage tick; a nearer dead monster and a closer-but-out-of-range monster are both ignored.",
+  "why": "A turret (range 6.5) damages the nearest living monster within range on its damage tick; a nearer dead monster and a closer-but-out-of-range monster are both ignored.",
   "covers": ["B-018"],
   "case_type": "happy",
   "traces_to": ["DEC-023", "DEC-030"],
@@ -10,7 +10,7 @@
   "time_sensitive": false,
   "given": {
     "inputs": {
-      "defender": { "id": "t1", "type": "turret", "pos": [0, 0], "damage_per_tick": 20, "range": 7.0 },
+      "defender": { "id": "t1", "type": "turret", "pos": [0, 0], "damage_per_tick": 20, "range": 6.5 },
       "monsters": [
         { "id": "m1", "type": "shambler", "pos": [2, 0], "hp": 0, "alive": false },
         { "id": "m2", "type": "ravager", "pos": [3, 4], "hp": 40, "alive": true },

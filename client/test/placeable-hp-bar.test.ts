@@ -12,7 +12,15 @@ import { ArtResolver, ChainResolver, PlaceholderResolver } from '../src/art/reso
 import { MatchViewBinder } from '../src/view/binder.js';
 import { MatchHost, MatchSim, snapshotMatchState } from '@red-hollow/sim';
 
-interface BarView { hpBar: { isEnabled(): boolean } | null; hpFill: { scaling: { x: number } } | null }
+interface BarView {
+  hpBar: { isEnabled(): boolean } | null;
+  hpFill: { scaling: { x: number }; position: { x: number } } | null;
+}
+const HP_FILL_WIDTH = 1.52;
+/** Where the fill's left edge actually sits, in the bar's local space. */
+function leftEdge(fill: NonNullable<BarView['hpFill']>): number {
+  return fill.position.x - (HP_FILL_WIDTH * fill.scaling.x) / 2;
+}
 
 function scene() {
   const engine = new NullEngine();
@@ -50,6 +58,34 @@ describe('placeable HP bar tracks repair, not just damage', () => {
     expect(repaired).toBeCloseTo(0.75, 5);
     const backToFull = fillAt(200, 0.4);
     expect(backToFull).toBeCloseTo(1, 5);
+    engine.dispose();
+  });
+
+  it('the fill empties from ONE side — left edge pinned, not a centred stripe', () => {
+    // The reported bug: CreatePlane centres its geometry, so scaling alone
+    // shrank the bar about its middle. At half health that is a stripe floating
+    // in the centre with gaps at both ends — it reads as decoration, and repair
+    // is invisible because the change is split across two moving edges.
+    const { engine, binder, sim, host, views } = scene();
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'turret', pos: [0, 20] });
+    const turret = [...sim.state.placeables.values()][0]!;
+
+    const edges: number[] = [];
+    const rights: number[] = [];
+    for (const [i, hp] of [200, 150, 100, 40, 100, 180].entries()) {
+      turret.hp = hp;
+      binder.sync(snapshotMatchState(sim.state), i * 0.1);
+      const fill = views.get(turret.id)!.hpFill!;
+      edges.push(leftEdge(fill));
+      rights.push(fill.position.x + (HP_FILL_WIDTH * fill.scaling.x) / 2);
+    }
+    // left edge never moves, whatever the health does
+    for (const e of edges) expect(e).toBeCloseTo(edges[0]!, 6);
+    // ...and the RIGHT edge is what tracks health, in both directions
+    expect(rights[1]!).toBeLessThan(rights[0]!);     // 200 -> 150 shrinks
+    expect(rights[3]!).toBeLessThan(rights[2]!);     // 100 -> 40 shrinks
+    expect(rights[4]!).toBeGreaterThan(rights[3]!);  // 40 -> 100 REFILLS
+    expect(rights[5]!).toBeGreaterThan(rights[4]!);  // 100 -> 180 refills
     engine.dispose();
   });
 
