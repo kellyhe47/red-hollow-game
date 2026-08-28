@@ -14,6 +14,52 @@ function match() {
   return { sim, host };
 }
 
+describe('DEC-034 recovery runs between waves', () => {
+  it('a Med Station repairs a chewed defender during planning, not just in combat', () => {
+    // The reported bug: place a station beside a damaged turret, watch the
+    // planning timer run down, nothing happens. tickMedStations sat inside the
+    // host's combat-only block, so the station was inert during the one stretch
+    // where repair both matters and is visible.
+    const { sim, host } = match();
+    sim.beginPlanningPhase();
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'turret', pos: [0, 20] });
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'med_station', pos: [2, 20] });
+    const turret = [...sim.state.placeables.values()].find((p) => p.type === 'turret')!;
+    const med = [...sim.state.placeables.values()].find((p) => p.type === 'med_station')!;
+    turret.hp = 100;
+    expect(sim.state.phase).toBe('planning');
+
+    for (let i = 0; i < 60; i++) host.step(0.1); // 6s of planning
+    expect(sim.state.phase, 'still planning').toBe('planning');
+    expect(turret.hp!, 'turret repaired between waves').toBeGreaterThan(100);
+    expect(med.budgetRemaining!, 'and it came out of the budget').toBeLessThan(270);
+  });
+
+  it('hero out-of-combat regen also runs during planning (R-35)', () => {
+    // Same defect, same fix: R-35 is "2 HP/s after 5s untouched", and planning
+    // is the most out-of-combat the match ever gets.
+    const { sim, host } = match();
+    sim.beginPlanningPhase();
+    const hero = [...sim.state.heroes.values()][0]!;
+    hero.hp = 50;
+    for (let i = 0; i < 60; i++) host.step(0.1);
+    expect(hero.hp, 'hero regenerated during planning').toBeGreaterThan(50);
+  });
+
+  it('a full-health field spends no budget while idle between waves', () => {
+    // Recovery running in planning must not quietly drain the station when
+    // there is nothing to fix.
+    const { sim, host } = match();
+    sim.beginPlanningPhase();
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'turret', pos: [0, 20] });
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'med_station', pos: [2, 20] });
+    const med = [...sim.state.placeables.values()].find((p) => p.type === 'med_station')!;
+    const before = med.budgetRemaining!;
+    for (let i = 0; i < 60; i++) host.step(0.1);
+    expect(med.budgetRemaining!, 'nothing wounded, nothing spent').toBe(before);
+  });
+});
+
 describe('DEC-030 end-to-end through the host loop', () => {
   it('colonist walks, shoots, and monsters chew it down', () => {
     const { sim, host } = match();

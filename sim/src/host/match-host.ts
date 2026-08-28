@@ -162,6 +162,14 @@ export class MatchHost {
     st.simElapsed += dt;
 
     if (st.phase === 'planning') {
+      // Recovery keeps running between waves (DEC-034). These sat inside the
+      // combat-only block below, which made a Med Station inert during the one
+      // stretch where repair is both visible and useful: you place it beside a
+      // chewed turret, the timer runs down, and nothing happens. It also broke
+      // R-35 outright — "out-of-combat regen, 2 HP/s after 5s untouched" — since
+      // planning is the most out-of-combat the match ever gets.
+      this.execute(this.sim.tickMedStations(dt));
+      this.sim.tickHeroRegen(dt);
       if (this.interstitialUntil !== null) {
         if (st.simElapsed >= this.interstitialUntil) {
           this.interstitialUntil = null;
