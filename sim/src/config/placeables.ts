@@ -5,6 +5,7 @@
 //   hp                -> colonist, turret   (monsters chew them down)
 //   triggers          -> spike trap
 //   healBudget        -> med station        (total HP restored, then gone)
+//                        (spent on heroes and on repairing defenders, DEC-033)
 // Dynamite is single-use and needs no counter.
 
 import type { PlaceableType } from '../types.js';
@@ -21,7 +22,8 @@ export interface PlaceableSpec {
   fireInterval?: number;
   healPerSecond?: number;
   healRadius?: number;
-  /** Total HP a med station may restore before it expires (DEC-030). */
+  /** Total HP a med station may restore before it expires (DEC-030). Spent on
+   * heroes AND on repairing colonists/turrets (DEC-033). */
   healBudget?: number;
   /** Mobile defenders: how far from its post the unit may roam (DEC-030). */
   leash?: number;
@@ -46,7 +48,7 @@ export const PLACEABLES: Record<PlaceableType, PlaceableSpec> = {
   spike_trap: { cost: 75, damage: 30, triggers: 10 },
   dynamite_trap: { cost: 150, damage: 150, blastRadius: 3.0 },
   turret: { cost: 250, hp: 200, damage: 20, range: 7.0, fireInterval: 1.0, radius: 0.6 },
-  med_station: { cost: 200, healPerSecond: 5, healRadius: 5.0, healBudget: 240 },
+  med_station: { cost: 200, healPerSecond: 5, healRadius: 5.0, healBudget: 270 },
 };
 
 /** Placeables that shoot: driven by defenderTick on their fireInterval. */

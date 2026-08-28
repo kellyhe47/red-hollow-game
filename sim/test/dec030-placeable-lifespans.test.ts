@@ -55,7 +55,7 @@ describe('DEC-030 end-to-end through the host loop', () => {
     sim.beginPlanningPhase();
     host.purchasePlacement({ playerId: 'p1', placeableType: 'med_station', pos: [1, 1] });
     const med = [...sim.state.placeables.values()][0]!;
-    expect(med.budgetRemaining).toBe(240);
+    expect(med.budgetRemaining).toBe(270);
     sim.state.phase = 'combat';
     sim.state.status = 'combat';
     const hero = [...sim.state.heroes.values()][0]!;
@@ -68,7 +68,55 @@ describe('DEC-030 end-to-end through the host loop', () => {
       healed += hero.hp - before;
     }
     expect(med.exists).toBe(false);
-    expect(healed).toBeCloseTo(240, 6);
+    expect(healed).toBeCloseTo(270, 6);
+  });
+
+  it('the med station repairs damaged defenders, heroes first (DEC-033)', () => {
+    const { sim, host } = match();
+    sim.beginPlanningPhase();
+    sim.state.team.scrip = 2000;
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'med_station', pos: [0, 0] });
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'colonist', pos: [2, 0] });
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'turret', pos: [-2, 0] });
+    sim.state.phase = 'combat';
+    sim.state.status = 'combat';
+    const find = (t: string) => [...sim.state.placeables.values()].find((p) => p.type === t)!;
+    const med = find('med_station'), col = find('colonist'), tur = find('turret');
+    const hero = [...sim.state.heroes.values()][0]!;
+    hero.pos = [1, 0];
+    col.hp = 50;
+    tur.hp = 80;
+    hero.hp = 40;
+
+    for (let i = 0; i < 100 && med.exists; i++) sim.tickMedStations(0.1);
+
+    expect(hero.hp, 'hero healed').toBeGreaterThan(40);
+    expect(col.hp, 'colonist repaired').toBeGreaterThan(50);
+    expect(tur.hp, 'turret repaired').toBeGreaterThan(80);
+    // never past their own ceilings
+    expect(col.hp).toBeLessThanOrEqual(col.maxHp!);
+    expect(tur.hp).toBeLessThanOrEqual(tur.maxHp!);
+  });
+
+  it('a wounded hero is served before a defender when the budget is short', () => {
+    const { sim, host } = match();
+    sim.beginPlanningPhase();
+    sim.state.team.scrip = 2000;
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'med_station', pos: [0, 0] });
+    host.purchasePlacement({ playerId: 'p1', placeableType: 'colonist', pos: [2, 0] });
+    sim.state.phase = 'combat';
+    sim.state.status = 'combat';
+    const find = (t: string) => [...sim.state.placeables.values()].find((p) => p.type === t)!;
+    const med = find('med_station'), col = find('colonist');
+    const hero = [...sim.state.heroes.values()][0]!;
+    hero.pos = [1, 0];
+    hero.hp = 10;
+    col.hp = 10;
+    med.budgetRemaining = 3; // only enough for part of one tick
+
+    sim.tickMedStations(1.0);
+    expect(hero.hp, 'the hero got all 3').toBe(13);
+    expect(col.hp, 'the colonist got nothing').toBe(10);
   });
 
   it('a turret is destructible and stops firing once gone', () => {

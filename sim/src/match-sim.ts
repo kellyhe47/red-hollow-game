@@ -1478,10 +1478,16 @@ export class MatchSim {
     if (hero) hero.facing = facing;
   }
 
-  /** Med stations heal heroes 5 HP/s in radius 5 out of a finite 240 HP budget
-   * (R-23, DEC-030). The budget is spent in HP ACTUALLY RESTORED, so a
-   * full-health hero parked on the station costs it nothing, and the last tick
-   * is clamped so exactly the budget is delivered before the station expires. */
+  /** Med stations restore 5 HP/s in radius 5 out of a finite 270 HP budget
+   * (R-23, DEC-030, DEC-033). The budget is spent in HP ACTUALLY RESTORED, so a
+   * full-health target parked on the station costs it nothing, and the last tick
+   * is clamped so exactly the budget is delivered before the station expires.
+   *
+   * Repairs colonists and turrets as well as heroes (DEC-033): once DEC-031 made
+   * defenders take real fire there was no repair path at all, and a chewed-down
+   * turret was 250 scrip that could only ever go down. HEROES ARE SERVED FIRST
+   * within a tick, so a dying hero can never lose healing to a turret that
+   * happens to sort earlier. */
   tickMedStations(dt: number): CommandOutcome {
     const rec = new Recorder();
     const st = this.state;
@@ -1493,18 +1499,41 @@ export class MatchSim {
       const radius = PLACEABLES.med_station.healRadius!;
       const budget = pl.budgetRemaining;
       let spent = 0;
-      // Deterministic order so a shared budget splits the same way every run.
-      const heroes = [...st.heroes.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
-      for (const hero of heroes) {
-        if (!hero.alive || hero.hp >= hero.maxHp) continue;
-        if (distance(hero.pos, pl.pos) > radius) continue;
+      // Heroes first, then defenders; each group in id order so a shared budget
+      // splits the same way every run (R-54 determinism).
+      const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : 1);
+      type HealTarget = { id: string; hp: number; maxHp: number; pos: Vec2; heal: (v: number) => void };
+      const targets: HealTarget[] = [];
+      for (const hero of [...st.heroes.values()].sort(byId)) {
+        if (!hero.alive) continue;
+        targets.push({
+          id: hero.id, hp: hero.hp, maxHp: hero.maxHp, pos: hero.pos,
+          heal: (v) => { hero.hp = v; },
+        });
+      }
+      for (const d of [...st.placeables.values()].sort(byId)) {
+        // hp !== null is exactly "a body monsters can chew" — colonists and
+        // turrets. Traps and other med stations carry no hp and are skipped.
+        if (!d.exists || d.hp === null || d.maxHp === null) continue;
+        const body = d;
+        targets.push({
+          id: body.id, hp: body.hp!, maxHp: body.maxHp!, pos: body.pos,
+          heal: (v) => { body.hp = v; },
+        });
+      }
+      for (const t of targets) {
+        if (t.hp >= t.maxHp) continue;
+        if (distance(t.pos, pl.pos) > radius) continue;
         let amount = rate * dt;
         if (budget !== null) amount = Math.min(amount, budget - spent);
         if (amount <= 0) break;
-        const before = hero.hp;
-        hero.hp = Math.min(hero.maxHp, hero.hp + amount);
-        if (hero.hp !== before) rec.change(hero.id, 'hp', before, hero.hp);
-        spent += hero.hp - before;
+        const before = t.hp;
+        const after = Math.min(t.maxHp, before + amount);
+        if (after !== before) {
+          t.heal(after);
+          rec.change(t.id, 'hp', before, after);
+        }
+        spent += after - before;
       }
       if (spent > 0) {
         if (budget !== null) {

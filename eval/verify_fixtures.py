@@ -320,7 +320,7 @@ check("G-031", "entry count grows by one", sc[("leaderboard", "entry_count")]["t
 # not a read-back of the sim's config.
 COLONIST = {"hp": 150, "damage": 12, "range": 6.0, "leash": 8.0, "move_speed": 2.0, "radius": 0.45}
 TURRET = {"hp": 200, "damage": 20, "range": 8.0, "radius": 0.6}
-MED_STATION = {"heal_per_second": 5, "heal_radius": 5.0, "heal_budget": 240}
+MED_STATION = {"heal_per_second": 5, "heal_radius": 5.0, "heal_budget": 270}
 MONSTER_REACH = {"shambler": 1.5, "ravager": 1.5, "spitter": 10.0, "burrower": 1.5, "bull_behemoth": 2.0}
 MONSTER_DAMAGE = {"shambler": 10, "ravager": 8, "spitter": 12, "burrower": 15, "bull_behemoth": 40}
 
@@ -369,6 +369,32 @@ check("G-035", "budget floors at 0", sc[(pl["id"], "budget_remaining")]["to"] ==
 check("G-035", "station expires iff the budget is spent", sc[(pl["id"], "exists")]["to"] is False and r["expired"] == [pl["id"]])
 exp = [e for e in fx["expect"]["exact"]["emitted_events"] if e["type"] == "placeable_expired"]
 check("G-035", "expiry names its reason", len(exp) == 1 and exp[0]["reason"] == "budget")
+
+
+# --- DEC-033: the shared budget repairs defenders, heroes first --------------
+fx = load("G-042")
+pl = fx["given"]["inputs"]["placeable"]
+hero = fx["given"]["inputs"]["hero"]
+dfn = fx["given"]["inputs"]["defender"]
+dt = fx["given"]["inputs"]["dt"]
+r = fx["expect"]["exact"]["result"]
+sc = {(c["entity"], c["field"]): c for c in fx["expect"]["exact"]["state_changes"]}
+check("G-042", "budget max is the catalog budget", pl["budget_max"] == MED_STATION["heal_budget"])
+for who in (hero, dfn):
+    check("G-042", f"{who['id']} is inside the heal radius",
+          dist(who["pos"], pl["pos"]) <= MED_STATION["heal_radius"])
+uncapped = MED_STATION["heal_per_second"] * dt
+# heroes first: the hero takes his full tick, the defender takes what is left
+hero_got = min(uncapped, pl["budget_remaining"], hero["max_hp"] - hero["hp"])
+dfn_got = min(uncapped, pl["budget_remaining"] - hero_got, dfn["max_hp"] - dfn["hp"])
+check("G-042", "hero served first, at the full rate", hero_got == uncapped)
+check("G-042", "defender gets only the remainder", dfn_got == pl["budget_remaining"] - hero_got < uncapped)
+check("G-042", "hero hp", sc[(hero["id"], "hp")]["to"] == hero["hp"] + hero_got)
+check("G-042", "defender repaired, not left untouched",
+      sc[(dfn["id"], "hp")]["to"] == dfn["hp"] + dfn_got > dfn["hp"])
+check("G-042", "total healed = both shares", r["healed_total"] == hero_got + dfn_got)
+check("G-042", "budget floors at 0 and the station expires",
+      sc[(pl["id"], "budget_remaining")]["to"] == 0 and sc[(pl["id"], "exists")]["to"] is False)
 
 
 def derive_colonist_move(fx):

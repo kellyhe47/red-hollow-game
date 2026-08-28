@@ -2,15 +2,15 @@
   "schema_version": 1,
   "id": "G-035",
   "name": "med-station-budget-exhausted",
-  "why": "A med station carries a finite 240 HP heal budget. On the tick that spends its last 4 HP the heal is clamped to the budget (not the full 5 HP/s), the budget hits 0, and the station is removed.",
+  "why": "A med station carries a finite 270 HP heal budget. On the tick that spends its last 4 HP the heal is clamped to the budget (not the full 5 HP/s), the budget hits 0, and the station is removed.",
   "covers": ["B-021"],
   "case_type": "boundary",
-  "traces_to": ["DEC-030"],
+  "traces_to": ["DEC-030", "DEC-033"],
   "defends_against": "An infinite med station, or a final tick that overheals past the budget and leaves the station alive at a negative balance.",
   "time_sensitive": true,
   "given": {
     "inputs": {
-      "placeable": { "id": "med1", "type": "med_station", "pos": [0, 0], "budget_remaining": 4, "budget_max": 240 },
+      "placeable": { "id": "med1", "type": "med_station", "pos": [0, 0], "budget_remaining": 4, "budget_max": 270 },
       "hero": { "id": "hero_a", "class": "gunslinger", "pos": [0, 0], "hp": 100, "max_hp": 200 },
       "dt": 1.0
     },
