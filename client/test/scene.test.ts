@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { buildEnvironment, breachMouth } from '../src/scene/environment.js';
 import { ArtResolver, ChainResolver, PlaceholderResolver } from '../src/art/resolver.js';
 import { MatchViewBinder } from '../src/view/binder.js';
@@ -36,6 +37,29 @@ describe('environment (NullEngine)', () => {
       const groundFloor = scene.getMeshByName(`hs_${hotspot.id}_t0`);
       expect(groundFloor, `${hotspot.id} ground floor`).toBeTruthy();
       expect(groundFloor!.material?.name).toMatch(/^mat_hab_wall_v2/);
+    }
+
+    engine.dispose();
+  });
+
+  it('hangs south-facing awnings down and away from their wall hinge', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    buildEnvironment(scene);
+    const awnings = scene.meshes.filter((mesh) => mesh.name.endsWith('_awning'));
+    expect(awnings.length).toBeGreaterThan(0);
+
+    for (const awning of awnings) {
+      const top = Vector3.TransformCoordinates(
+        new Vector3(0, 0.625, 0),
+        awning.computeWorldMatrix(true),
+      );
+      const bottom = Vector3.TransformCoordinates(
+        new Vector3(0, -0.625, 0),
+        awning.computeWorldMatrix(true),
+      );
+      expect(top.y, `${awning.name} top edge`).toBeGreaterThan(bottom.y);
+      expect(top.z, `${awning.name} hinge should be closer to the south wall`).toBeGreaterThan(bottom.z);
     }
 
     engine.dispose();

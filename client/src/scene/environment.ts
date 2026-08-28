@@ -268,7 +268,7 @@ function buildCluster(
     // bazaar awning jutting toward the playfield (south face)
     const awn = MeshBuilder.CreatePlane(`${o.prefix}_awning`, { width: o.baseW * (0.4 + rand() * 0.25), height: 1.25 }, scene);
     awn.position.set(o.cx + (rand() - 0.5) * o.baseW * 0.4, 2.25, o.cz - o.baseD / 2 - 0.55);
-    awn.rotation.x = -0.9; // tilted canvas
+    awn.rotation.x = 0.9; // top edge hinges to wall; lower edge slopes outward
     awn.material = mats.awning;
     awn.isPickable = false;
     awn.material.backFaceCulling = false;
