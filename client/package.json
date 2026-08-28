@@ -12,10 +12,12 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "test:e2e:update": "playwright test --update-snapshots"
+    "test:e2e:update": "playwright test --update-snapshots",
+    "serve": "node scripts/serve-static.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^7.35.0",
+    "@babylonjs/loaders": "^7.54.3",
     "@red-hollow/sim": "*",
     "colyseus.js": "^0.15.26"
   },

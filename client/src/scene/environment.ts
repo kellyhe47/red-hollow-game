@@ -17,10 +17,14 @@ import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder';
+// side-effect only: buildBanner/skyline call mesh.createInstance(), which
+// Babylon's tree-shaken build refuses unless InstancedMesh is registered
+import '@babylonjs/core/Meshes/instancedMesh';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { COLONY_MAP } from '@red-hollow/sim';
+import { breachMouth2D } from './street-geometry.js';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 
 export const PALETTE = {
@@ -297,37 +301,10 @@ export function nearTunnel(x: number, z: number, radius = TUNNEL_CLEAR_RADIUS): 
   );
 }
 
-/** How far outward of its tunnel point a breach wall is seated. The wall's
- * inner face lands just past the movement clamp, so heroes can never walk
- * into solid rock and the mouth still frames the point monsters step out of. */
-function breachSetback(pos: readonly [number, number]): number {
-  const inward = new Vector3(
-    COLONY_MAP.teamSpawn[0] - pos[0],
-    0,
-    COLONY_MAP.teamSpawn[1] - pos[1],
-  ).normalize();
-  const outward = inward.scale(-1);
-  const [chx, chz] = COLONY_MAP.halfExtents;
-  // first exit of the walkable AABB along `outward` — the NEAREST axis crossing
-  let exit = Infinity;
-  for (const [p0, dir, half] of [
-    [pos[0], outward.x, chx],
-    [pos[1], outward.z, chz],
-  ] as [number, number, number][]) {
-    if (Math.abs(dir) < 1e-6) continue;
-    exit = Math.min(exit, ((dir > 0 ? half : -half) - p0) / dir);
-  }
-  return (Number.isFinite(exit) ? Math.max(0, exit) : 0) + 0.3;
-}
-
 /** World point of a breach mouth's inner face — where its approach path starts. */
 export function breachMouth(pos: readonly [number, number], y = 0): Vector3 {
-  const outward = new Vector3(
-    pos[0] - COLONY_MAP.teamSpawn[0],
-    0,
-    pos[1] - COLONY_MAP.teamSpawn[1],
-  ).normalize();
-  return new Vector3(pos[0], y, pos[1]).add(outward.scale(breachSetback(pos)));
+  const [x, z] = breachMouth2D(pos);
+  return new Vector3(x, y, z);
 }
 
 /** A breach archway: a rock wall face bored through by a round-topped tunnel

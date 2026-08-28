@@ -231,6 +231,30 @@ if (fs.existsSync(CARDS_SRC)) {
   console.log('sync-art: character card sets synced');
 }
 
+// 3D character models: runtime .glb only. The models/<char>/input/ view images
+// are image-to-3D pipeline INPUTS and must never ship to the client.
+const MODELS_SRC = path.join(SRC, 'characters/models');
+if (fs.existsSync(MODELS_SRC)) {
+  let glbs = 0;
+  const walkModels = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const sp = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (e.name !== 'input') walkModels(sp);
+      } else if (e.name.endsWith('.glb')) {
+        const dp = path.join(DEST, path.relative(SRC, sp));
+        fs.mkdirSync(path.dirname(dp), { recursive: true });
+        if (!fs.existsSync(dp) || fs.statSync(dp).mtimeMs < fs.statSync(sp).mtimeMs) {
+          fs.copyFileSync(sp, dp);
+        }
+        glbs++;
+      }
+    }
+  };
+  walkModels(MODELS_SRC);
+  console.log(`sync-art: ${glbs} character model(s) synced`);
+}
+
 let copied = 0;
 let missing = 0;
 for (const rel of MANIFEST) {

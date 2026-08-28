@@ -566,3 +566,26 @@ html, body {
 
 @keyframes shake { 0%, 100% { transform: translateX(-50%); } 25% { transform: translateX(calc(-50% - 6px)); } 75% { transform: translateX(calc(-50% + 6px)); } }
 .shake { animation: shake 0.18s 2; }
+
+/* ---------- HUD minimap (shared by S3/S4) ---------- */
+.minimap {
+  position: absolute; z-index: 4;
+  top: 52px; right: 16px;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.75));
+}
+.minimap .mm-plate {
+  display: block;
+  width: var(--mm-size, 184px); height: var(--mm-size, 184px);
+}
+.minimap .mm-cap {
+  margin-top: 5px; text-align: center;
+  font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase;
+  color: var(--dim); text-shadow: 0 1px 3px #000;
+}
+.minimap .mm-cap.hot { color: var(--ember); }
+
+/* The plate is a fixed square: on short viewports it would otherwise crowd
+   the shop bar, so step it down rather than let it overlap. */
+@media (max-height: 780px) { .minimap { --mm-size: 152px; } }
+@media (max-height: 640px) { .minimap { --mm-size: 124px; top: 44px; } }

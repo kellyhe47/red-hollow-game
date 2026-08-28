@@ -2,8 +2,10 @@
 
 export interface SimConfig {
   startingScrip: number;
-  /** Placement window before each wave (playtest 2026-08-27: 60s was dead air). */
+  /** Placement window between waves (playtest 2026-08-27: 60s was dead air). */
   planningDurationSeconds: number;
+  /** Wave-1 opening build gets longer — nothing is placed yet. */
+  firstWavePlanningSeconds: number;
   interstitialSeconds: number;
   sellRefundRatio: number;
   respawnDelaySeconds: number;
@@ -35,6 +37,7 @@ export interface SimConfig {
 export const DEFAULT_CONFIG: SimConfig = {
   startingScrip: 500,
   planningDurationSeconds: 30,
+  firstWavePlanningSeconds: 60,
   interstitialSeconds: 3,
   sellRefundRatio: 0.5,
   respawnDelaySeconds: 10,

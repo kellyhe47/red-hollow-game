@@ -5,6 +5,7 @@
 import { HEROES, PLACEABLES, COLONY_MAP, DEFAULT_CONFIG, xpThresholdForLevel } from '@red-hollow/sim';
 import type { SimEvent, StateSnapshot } from '@red-hollow/sim';
 import type { LeaderboardRow, LobbyView } from '../authority/authority.js';
+import { Minimap } from './minimap.js';
 
 export type ScreenId =
   | 'title' | 'lobby' | 'planning' | 'combat' | 'interstitial' | 'defeat' | 'leaderboard';
@@ -89,6 +90,7 @@ export class UIController {
   private lobbyHint!: HTMLElement;
   // hud
   private hudTop!: HTMLElement;
+  private minimap!: Minimap;
   private shopBar!: HTMLElement;
   private readyPanel!: HTMLElement;
   private selfBar!: HTMLElement;
@@ -147,7 +149,9 @@ export class UIController {
   show(id: ScreenId): void {
     this.current = id;
     for (const [sid, e] of this.screens) e.style.display = sid === id ? '' : 'none';
-    if (this.hudTop) this.hudTop.style.display = id === 'planning' || id === 'combat' ? '' : 'none';
+    const inMatch = id === 'planning' || id === 'combat';
+    if (this.hudTop) this.hudTop.style.display = inMatch ? '' : 'none';
+    if (this.minimap) this.minimap.setVisible(inMatch);
     if (id === 'defeat') {
       this.runRecorded = false;
       this.recordedRows = null;
@@ -458,6 +462,12 @@ export class UIController {
     this.hudTop.style.display = 'none';
     this.root.appendChild(this.hudTop);
 
+    // the minimap is shared by S3 and S4 like the top bar, and lives at root
+    // so it survives the screen swap between them
+    this.minimap = new Minimap();
+    this.minimap.setVisible(false);
+    this.root.appendChild(this.minimap.root);
+
     const s = el('div', 'screen');
     s.style.pointerEvents = 'none';
 
@@ -479,7 +489,7 @@ export class UIController {
     this.readyPanel = el('div', 'ready-panel overlay');
     const count = el('div', 'ready-count', '');
     this.readyPanel.appendChild(count);
-    const btn = el('button', 'rh-btn primary', 'Ready Up') as HTMLButtonElement;
+    const btn = el('button', 'rh-btn primary', 'Play') as HTMLButtonElement;
     btn.addEventListener('click', () => this.cb.ready());
     this.readyPanel.appendChild(btn);
     s.appendChild(this.readyPanel);
@@ -507,7 +517,10 @@ export class UIController {
 
     let middle: string;
     if (mode === 'planning') {
-      const cfgPlanning = DEFAULT_CONFIG.planningDurationSeconds;
+      const cfgPlanning =
+        snap.wave.number <= 1
+          ? DEFAULT_CONFIG.firstWavePlanningSeconds
+          : DEFAULT_CONFIG.planningDurationSeconds;
       const remaining = Math.max(0, cfgPlanning - (snap.simElapsed - snap.planningStartedAt));
       const mm = Math.floor(remaining / 60);
       const ss = Math.floor(remaining % 60).toString().padStart(2, '0');
@@ -525,6 +538,7 @@ export class UIController {
 
   private updatePlanning(frame: UIFrame): void {
     this.updateTopBar(frame, 'planning');
+    this.minimap.update(frame.snapshot, frame.ownPlayerId, frame.now);
     const snap = frame.snapshot;
     for (const child of this.shopBar.children) {
       const d = child as HTMLElement;
@@ -645,6 +659,7 @@ export class UIController {
 
   private updateCombat(frame: UIFrame): void {
     this.updateTopBar(frame, 'combat');
+    this.minimap.update(frame.snapshot, frame.ownPlayerId, frame.now);
     const snap = frame.snapshot;
     const hero = snap.heroes.find((h) => h.id === frame.ownPlayerId);
     const player = snap.players.find((p) => p.id === frame.ownPlayerId);

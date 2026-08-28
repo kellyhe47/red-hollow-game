@@ -79,5 +79,35 @@ export const COLONY_MAP: ColonyMapSpec = {
     { id: 'home_mid_e', pos: [17, 2], halfExtents: [1.3, 1.1] },
     // lift cage tip crosses the north-east bound corner
     { id: 'lift_cage', pos: [14, 45.5], halfExtents: [2.2, 2.2] },
+
+    // Shelter neighbourhoods (owner 2026-08-27: "more civilian buildings
+    // around the hot spots ... but don't ever lay anything on the path").
+    // "The path" is the street the shell paints from each breach mouth to the
+    // team spawn (environment.ts `path_<tunnel>`, 3.4 wide): every home below
+    // keeps its footprint >= 2.6 from those centre lines, which is the same
+    // clearance the tightest pre-existing home already had. Homes also keep a
+    // 3.2 apron off every shelter and >= 3.0 from each other, so a behemoth
+    // (radius 0.9) can always pass between them.
+    { id: 'home_saloon_nw', pos: [-17, 16.5], halfExtents: [1.3, 1.1] },
+    { id: 'home_saloon_w', pos: [-21.5, 9], halfExtents: [1.3, 1.1] },
+    { id: 'home_saloon_n', pos: [-13, 22], halfExtents: [1.6, 1.3] },
+    { id: 'home_chapel_ne', pos: [18.5, 17.5], halfExtents: [1.3, 1.1] },
+    { id: 'home_chapel_nw', pos: [10, 17.5], halfExtents: [1.3, 1.1] },
+    { id: 'home_chapel_n', pos: [14, 23], halfExtents: [1.6, 1.3] },
+    { id: 'home_chapel_e', pos: [23, 5], halfExtents: [1.6, 1.3] },
+    { id: 'home_farm_e', pos: [10, -15], halfExtents: [1.3, 1.1] },
+    { id: 'home_farm_ne', pos: [14, -8], halfExtents: [1.6, 1.3] },
+    { id: 'home_farm_se', pos: [6.5, -22.5], halfExtents: [1.3, 1.1] },
+    { id: 'home_farm_se2', pos: [12.5, -21], halfExtents: [1.6, 1.3] },
+    { id: 'home_farm_s', pos: [2, -27.5], halfExtents: [1.6, 1.3] },
+    // Outer homes on the tunnel -> shelter bearings, off the streets.
+    { id: 'home_lane_n1', pos: [-8.5, 34], halfExtents: [1.5, 1.25] },
+    { id: 'home_lane_n2', pos: [11, 29.5], halfExtents: [1.5, 1.25] },
+    { id: 'home_lane_e1', pos: [33, -11], halfExtents: [1.5, 1.25] },
+    { id: 'home_lane_w1', pos: [-15, -4], halfExtents: [1.5, 1.25] },
+    { id: 'home_lane_w2', pos: [-15, -10], halfExtents: [1.5, 1.25] },
+    { id: 'home_lane_w3', pos: [-32.5, 10], halfExtents: [1.5, 1.25] },
+    { id: 'home_lane_s1', pos: [-9, -15.5], halfExtents: [1.5, 1.25] },
+    { id: 'home_lane_s2', pos: [-11.5, -30], halfExtents: [1.5, 1.25] },
   ],
 };

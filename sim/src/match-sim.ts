@@ -303,6 +303,11 @@ export class MatchSim {
     });
   }
 
+  /** Placement window for a wave: wave 1 opens long, later waves are short. */
+  planningSecondsForWave(wave: number): number {
+    return wave <= 1 ? this.config.firstWavePlanningSeconds : this.config.planningDurationSeconds;
+  }
+
   beginPlanningPhase(): CommandOutcome {
     const rec = new Recorder();
     const st = this.state;
@@ -317,12 +322,12 @@ export class MatchSim {
     rec.emit({
       type: 'planning_started',
       wave: st.wave.number,
-      duration_seconds: this.config.planningDurationSeconds,
+      duration_seconds: this.planningSecondsForWave(st.wave.number),
     });
     return rec.outcome({
       wave: st.wave.number,
       scrip: st.team.scrip,
-      planning_seconds: this.config.planningDurationSeconds,
+      planning_seconds: this.planningSecondsForWave(st.wave.number),
     });
   }
 
@@ -915,7 +920,7 @@ export class MatchSim {
    * character already inside a footprint (edge cases: knockback, legacy
    * state) is never trapped: blocking only applies when the move starts
    * outside. */
-  private slideAgainstBuildings(from: Vec2, to: Vec2, radius = 0): Vec2 {
+  private slideAgainstBuildings(from: Vec2, to: Vec2, radius = 0, slip = false): Vec2 {
     // strict inequality: resting exactly on the inflated boundary is legal
     // (a knockback that starts there must still be able to slide along it)
     const inside = (x: number, y: number) =>
@@ -925,8 +930,64 @@ export class MatchSim {
           Math.abs(y - b.pos[1]) < b.halfExtents[1] + radius,
       );
     if (inside(from[0], from[1]) || !inside(to[0], to[1])) return to;
-    if (!inside(to[0], from[1])) return [to[0], from[1]];
-    if (!inside(from[0], to[1])) return [from[0], to[1]];
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    const stepLen = Math.hypot(dx, dy);
+    const freeX = !inside(to[0], from[1]);
+    const freeY = !inside(from[0], to[1]);
+    // A commanded mover (a hero) keeps whatever the free axis carries, however
+    // little — that is what wall-hugging feels like under the hand. An AI
+    // steerer must not: aimed nearly dead-on at a wall its free component
+    // shrinks toward zero as it closes, so it creeps to a halt instead of
+    // rounding the corner (a monster levelling on a shelter behind a wall
+    // would asymptote at the wall forever).
+    const carries = (component: number) => !slip || Math.abs(component) >= 0.35 * stepLen;
+    if (freeX && carries(dx)) return [to[0], from[1]];
+    if (freeY && carries(dy)) return [from[0], to[1]];
+    if (!slip) return [from[0], from[1]];
+    // Pinned against a wall. Round it by the corner with the shorter total
+    // detour (here -> corner -> target), not the nearer one: nearest-corner
+    // flips as the mover slides and it dithers on the spot. Scoring against
+    // the target is dominated by the corner->target leg, which barely moves,
+    // so the mover commits to one way round with no state to carry.
+    const blockerAt = (x: number, y: number) =>
+      buildingFootprints().find(
+        (b) =>
+          Math.abs(x - b.pos[0]) < b.halfExtents[0] + radius &&
+          Math.abs(y - b.pos[1]) < b.halfExtents[1] + radius,
+      );
+    const detour = (corner: Vec2) =>
+      distance(from, corner) + distance(corner, [from[0] + (dx / stepLen) * 200, from[1] + (dy / stepLen) * 200]);
+    const round = (b: { pos: Vec2; halfExtents: Vec2 }, axis: 0 | 1): Vec2 | null => {
+      const half = b.halfExtents[axis] + radius;
+      const sides = [1, -1].map((s) => {
+        const corner: Vec2 = axis === 1 ? [from[0], b.pos[1] + s * half] : [b.pos[0] + s * half, from[1]];
+        return { s, score: detour(corner) };
+      });
+      sides.sort((p, q) => p.score - q.score);
+      for (const { s } of sides) {
+        const c: Vec2 = axis === 1 ? [from[0], from[1] + s * stepLen] : [from[0] + s * stepLen, from[1]];
+        if (!inside(c[0], c[1])) return c;
+      }
+      return null;
+    };
+    const bx = freeX ? undefined : blockerAt(to[0], from[1]);
+    if (bx) {
+      const c = round(bx, 1);
+      if (c) return c;
+    }
+    const by = freeY ? undefined : blockerAt(from[0], to[1]);
+    if (by) {
+      const c = round(by, 0);
+      if (c) return c;
+    }
+    // Cornered on both axes: perpendicular escape, fixed order so replays match.
+    for (const [sx, sy] of [
+      [-dy, dx],
+      [dy, -dx],
+    ] as const) {
+      if (!inside(from[0] + sx, from[1] + sy)) return [from[0] + sx, from[1] + sy];
+    }
     return [from[0], from[1]];
   }
 
@@ -1334,6 +1395,7 @@ export class MatchSim {
         m.pos,
         [m.pos[0] + dir[0] * step, m.pos[1] + dir[1] * step],
         radius,
+        true, // AI steerer: round the corner rather than press into it
       );
       // Monsters may not walk through heroes (monster-vs-monster crowding is
       // resolved by the separation pass so packs don't jam single-file).

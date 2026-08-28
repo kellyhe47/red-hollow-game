@@ -169,7 +169,7 @@ export class MatchHost {
         }
       } else if (
         st.simElapsed - st.planningStartedAt >=
-        this.sim.config.planningDurationSeconds
+        this.sim.planningSecondsForWave(st.wave.number)
       ) {
         this.execute(this.sim.expirePlanningTimer());
       }

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Red Hollow — model viewer</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #14100e; color: #e8dcc8;
+        font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      body { display: flex; }
+      #panel { flex: 0 0 340px; overflow: auto; padding: 12px 14px;
+        background: #0d0a09; border-right: 1px solid #3a2f26; }
+      #stage { flex: 1 1 auto; min-width: 0; height: 100%; display: block; }
+      h1 { font-size: 13px; margin: 0 0 8px; color: #d9a441; letter-spacing: .04em; }
+      dl { margin: 0 0 10px; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+      dt { color: #9c8b78; } dd { margin: 0; }
+      button { font: inherit; margin: 0 4px 4px 0; padding: 3px 8px; cursor: pointer;
+        background: #2a211b; color: #e8dcc8; border: 1px solid #4c3d31; border-radius: 3px; }
+      button[aria-pressed='true'] { background: #d9a441; color: #1a1410; border-color: #d9a441; }
+      .err { color: #e2705f; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <div id="panel"><h1>MODEL VIEWER</h1><div id="report">loading…</div></div>
+    <canvas id="stage"></canvas>
+    <script type="module" src="/src/model-viewer.ts"></script>
+  </body>
+</html>

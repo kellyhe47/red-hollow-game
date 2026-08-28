@@ -40,6 +40,7 @@ export function loadFixtures(): Json[] {
 const CONFIG_KEY_MAP: Record<string, keyof SimConfig> = {
   defender_aggro_radius: 'defenderAggroRadius',
   planning_duration_seconds: 'planningDurationSeconds',
+  first_wave_planning_seconds: 'firstWavePlanningSeconds',
   respawn_delay_seconds: 'respawnDelaySeconds',
   sell_refund_ratio: 'sellRefundRatio',
   max_ability_rank: 'maxAbilityRank',
