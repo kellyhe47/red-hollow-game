@@ -11,6 +11,17 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../..');
 const SRC = path.join(REPO, 'art');
 const DEST = path.join(HERE, '../public/art');
+const PUBLIC = path.join(HERE, '../public');
+
+// Files that must land at the public ROOT, not under /art — the favicon set
+// the browser fetches by fixed path. public/ is gitignored, so these live in
+// /art like every other committed asset and are copied out on dev/build.
+const ROOT_FILES = [
+  'ui/favicon/favicon.svg',
+  'ui/favicon/favicon.ico',
+  'ui/favicon/apple-touch-icon.png',
+  'ui/favicon/favicon-512.png',
+];
 
 const MANIFEST = [
   // environment textures (512 + normal/AO)
@@ -263,4 +274,18 @@ for (const rel of MANIFEST) {
   fs.copyFileSync(src, dest);
   copied++;
 }
-console.log(`sync-art: ${copied} copied, ${missing} missing, ${MANIFEST.length} total`);
+for (const rel of ROOT_FILES) {
+  const src = path.join(SRC, rel);
+  const dest = path.join(PUBLIC, path.basename(rel));
+  if (!fs.existsSync(src)) {
+    console.warn(`sync-art: missing ${rel} (favicon falls back to the browser default)`);
+    missing++;
+    continue;
+  }
+  const srcStat = fs.statSync(src);
+  if (fs.existsSync(dest) && fs.statSync(dest).mtimeMs >= srcStat.mtimeMs) continue;
+  fs.copyFileSync(src, dest);
+  copied++;
+}
+
+console.log(`sync-art: ${copied} copied, ${missing} missing, ${MANIFEST.length + ROOT_FILES.length} total`);
