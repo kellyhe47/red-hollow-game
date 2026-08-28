@@ -12,7 +12,7 @@
     "test": "npm test --workspace sim",
     "start:server": "npm run start --workspace server",
     "build:client": "npm run build --workspace client",
-    "start:client": "npm run serve --workspace client"
+    "start:client": "npm run start --workspace client"
   },
   "engines": {
     "node": ">=20"

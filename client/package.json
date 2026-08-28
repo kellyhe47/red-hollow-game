@@ -9,11 +9,11 @@
     "prebuild": "node scripts/sync-art.mjs",
     "build": "vite build",
     "preview": "vite preview",
+    "start": "node scripts/serve-static.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "test:e2e:update": "playwright test --update-snapshots",
-    "serve": "node scripts/serve-static.mjs"
+    "test:e2e:update": "playwright test --update-snapshots"
   },
   "dependencies": {
     "@babylonjs/core": "^7.35.0",
