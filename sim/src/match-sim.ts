@@ -5,7 +5,7 @@
 
 import { DEFAULT_CONFIG, levelForXp, xpThresholdForLevel, type SimConfig } from './config/sim-config.js';
 import { COLONY_MAP } from './config/map.js';
-import { waveSpec } from './config/waves.js';
+import { waveSpec, waveSpecForPlayers } from './config/waves.js';
 import { buildingFootprints, validatePlacementZone } from './placement.js';
 import { MONSTERS } from './config/monsters.js';
 import { HEROES } from './config/heroes.js';
@@ -1247,7 +1247,8 @@ export class MatchSim {
   spawnWave(): CommandOutcome {
     const rec = new Recorder();
     const st = this.state;
-    const spec = waveSpec(st.wave.number);
+    // Party-size scaling: 1.5x monsters per extra player (R-19 co-op pressure).
+    const spec = waveSpecForPlayers(st.wave.number, st.players.size);
     const order: MonsterType[] = ['shambler', 'ravager', 'spitter', 'burrower', 'bull_behemoth'];
     // Interleave types across tunnels deterministically.
     st.wave.spawnQueue = [];

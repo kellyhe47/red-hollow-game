@@ -7,5 +7,14 @@
       "shoot": "shoot",
       "death": "death"
     }
+  },
+  "gunslinger-armored": {
+    "file": "gunslinger-armored/gunslinger-armored_v1.glb",
+    "clips": {
+      "idle": "idle",
+      "walk": "walk",
+      "shoot": "shoot",
+      "death": "death"
+    }
   }
 }

@@ -1,5 +1,5 @@
-// Colony map (R-10): one cavern, 3 hotspots (Saloon 8, Chapel 6, Homestead 6
-// civilians = 20 total), 4 breach entry tunnels at the edges, team spawn near
+// Colony map (R-10): one cavern, 3 hotspots (Saloon 8, Chapel 8, Homestead 8
+// civilians = 24 total), 4 breach entry tunnels at the edges, team spawn near
 // center. Names are sim/fixture IDs; meshes are shell concerns (DEC-026).
 
 import type { Vec2 } from '../types.js';
@@ -46,8 +46,8 @@ export const COLONY_MAP: ColonyMapSpec = {
   teamSpawn: [0, 0],
   hotspots: [
     { id: 'hs_saloon', displayName: 'Saloon', pos: [-13, 9], civilians: 8, halfExtents: [4, 3] },
-    { id: 'hs_chapel', displayName: 'Chapel', pos: [14, 10], civilians: 6, halfExtents: [3, 3] },
-    { id: 'hs_homestead', displayName: 'Homestead', pos: [2, -15], civilians: 6, halfExtents: [3.5, 3] },
+    { id: 'hs_chapel', displayName: 'Chapel', pos: [14, 10], civilians: 8, halfExtents: [3, 3] },
+    { id: 'hs_homestead', displayName: 'Homestead', pos: [2, -15], civilians: 8, halfExtents: [3.5, 3] },
   ],
   entryTunnels: [
     { id: 'tunnel_n', pos: [0, 41] },

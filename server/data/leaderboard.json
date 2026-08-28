@@ -27,5 +27,19 @@
       "kels"
     ],
     "wave_reached": 1
+  },
+  {
+    "name": "kels",
+    "members": [
+      "kels"
+    ],
+    "wave_reached": 3
+  },
+  {
+    "name": "kels",
+    "members": [
+      "kels"
+    ],
+    "wave_reached": 2
   }
 ]

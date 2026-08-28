@@ -15,3 +15,6 @@ client/public/
 
 # depth model weights (fetched by art/tools/build_card_depth.py)
 art/tools/.models/
+
+# CC0 source packs for art/tools/build_sfx.py (re-downloaded on demand)
+.cache/

@@ -35,6 +35,10 @@ export interface EndlessScaling {
   activeTunnels: number[];
 }
 
+/** Per extra player past the first, monster counts scale by this factor
+ * (co-op pressure scaling): 1 player ×1, 2 players ×1.5, 3 ×2.25, 4 ×3.375. */
+export const PLAYER_COUNT_GROWTH = 1.5;
+
 export const ENDLESS_SCALING: EndlessScaling = {
   countGrowthPerWave: 1.12,
   lateMix: { shambler: 0.4, ravager: 0.2, spitter: 0.17, burrower: 0.1, bull_behemoth: 0.13 },
@@ -71,4 +75,27 @@ export function waveSpec(wave: number): WaveSpec {
   // Remainder goes to the swarm baseline so the total is exact.
   if (assigned < total) composition.shambler = (composition.shambler ?? 0) + (total - assigned);
   return { wave, composition, activeTunnels: [...ENDLESS_SCALING.activeTunnels] };
+}
+
+/** Monster-count multiplier for a party of `playerCount` (R-19 co-op scaling):
+ * 1.5x per extra player past the first. */
+export function playerCountMultiplier(playerCount: number): number {
+  const extra = Math.max(0, Math.floor(playerCount) - 1);
+  return Math.pow(PLAYER_COUNT_GROWTH, extra);
+}
+
+/**
+ * The wave spec scaled to party size. Solo (or 0/1 players) is the authored
+ * table unchanged; each extra player multiplies every type's count by 1.5.
+ * Deterministic — same (wave, playerCount) always yields the same spec.
+ */
+export function waveSpecForPlayers(wave: number, playerCount: number): WaveSpec {
+  const spec = waveSpec(wave);
+  const mult = playerCountMultiplier(playerCount);
+  if (mult === 1) return spec;
+  const composition: Partial<Record<MonsterType, number>> = {};
+  for (const [type, count] of Object.entries(spec.composition) as [MonsterType, number][]) {
+    if (count > 0) composition[type] = Math.max(1, Math.round(count * mult));
+  }
+  return { ...spec, composition };
 }

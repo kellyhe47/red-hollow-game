@@ -980,35 +980,56 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   shaftCage.material = masonry;
   occluderGroups.push([shaftCage]);
 
-  // Team spawn banner: the asset-track spawn-marker standard, standing
-  // upright in world space like the lantern posts (not a ground decal).
-  const banner = MeshBuilder.CreatePlane(
-    'spawn_banner',
-    { size: 3.6, sideOrientation: 2 }, // 2 = Mesh.DOUBLESIDE
+  // ---- Town centre: the muster pad + the muster bell.
+  // The spawn-marker banner card is retired here (DEC-028: nothing in the
+  // world scene is a flat cutout). It was also planted on [0,0] itself, which
+  // is where every hero spawns AND respawns — the standard swallowed whoever
+  // came back. So the circle stays clear paved ground and the landmark that
+  // gives it meaning stands on the plaza's shoulder.
+  const spawnX = COLONY_MAP.teamSpawn[0];
+  const spawnZ = COLONY_MAP.teamSpawn[1];
+
+  // Paved dais under the ring: without it the emissive hoop reads as a neon
+  // circle floating on dirt. 5cm proud of the street strips (y 0.035).
+  const musterPad = MeshBuilder.CreateCylinder(
+    'muster_pad',
+    { diameter: 5.6, height: 0.09, tessellation: 32 },
     scene,
   );
-  banner.position = toV3(COLONY_MAP.teamSpawn, 1.8);
-  const padSpriteMat = new StandardMaterial('mat_pad_sprite', scene);
-  const padTex = tryTexture(scene, '/art/placeables/spawn-marker_v1_1024.png');
-  if (padTex) {
-    padTex.hasAlpha = true;
-    padSpriteMat.diffuseTexture = padTex;
-    padSpriteMat.useAlphaFromDiffuseTexture = true;
-    const padBump = tryTexture(scene, '/art/placeables/spawn-marker_v1_1024_normal.png');
-    if (padBump) padSpriteMat.bumpTexture = padBump;
-  } else {
-    padSpriteMat.diffuseColor = hex('#54402c');
-  }
-  padSpriteMat.specularColor = Color3.Black();
-  padSpriteMat.maxSimultaneousLights = 8;
-  banner.material = padTex ? padSpriteMat : deckMat;
-  banner.receiveShadows = true;
-  const padRing = MeshBuilder.CreateTorus('spawn_ring', { diameter: 5.2, thickness: 0.12 }, scene);
-  padRing.position = toV3(COLONY_MAP.teamSpawn, 0.14);
+  musterPad.position.set(spawnX, 0.045, spawnZ);
+  musterPad.material = masonry;
+  musterPad.receiveShadows = true;
+  musterPad.isPickable = false;
+
   const padMat = new StandardMaterial('mat_pad_ring', scene);
   padMat.disableDepthWrite = true; // ground marker (see shelterRingMat note)
   padMat.emissiveColor = hex(PALETTE.rustAmber);
+  const padRing = MeshBuilder.CreateTorus('spawn_ring', { diameter: 5.2, thickness: 0.12 }, scene);
+  padRing.position = toV3(COLONY_MAP.teamSpawn, 0.14);
   padRing.material = padMat;
+  padRing.isPickable = false;
+
+  // Inner inlay + four iron spokes laid on the tunnel bearings: the pad reads
+  // as the colony's muster star, pointing at the four breaches it musters
+  // against, instead of as a bare hoop.
+  const inlayMat = new StandardMaterial('mat_pad_inlay', scene);
+  inlayMat.diffuseColor = hex('#2b2018');
+  inlayMat.emissiveColor = hex(PALETTE.rustAmber).scale(0.35);
+  inlayMat.specularColor = Color3.Black();
+  inlayMat.disableDepthWrite = true;
+  const inlay = MeshBuilder.CreateTorus('spawn_inlay', { diameter: 2.4, thickness: 0.07 }, scene);
+  inlay.position.set(spawnX, 0.12, spawnZ);
+  inlay.material = inlayMat;
+  inlay.isPickable = false;
+  COLONY_MAP.entryTunnels.forEach((tunnel, i) => {
+    const bearing = Math.atan2(tunnel.pos[1] - spawnZ, tunnel.pos[0] - spawnX);
+    const mid = 1.85; // between the inlay (1.2) and the ring (2.6)
+    const spoke = MeshBuilder.CreateBox(`spawn_spoke_${i}`, { width: 1.2, height: 0.05, depth: 0.16 }, scene);
+    spoke.position.set(spawnX + Math.cos(bearing) * mid, 0.11, spawnZ + Math.sin(bearing) * mid);
+    spoke.rotation.y = -bearing;
+    spoke.material = inlayMat;
+    spoke.isPickable = false;
+  });
 
   // Lantern posts along the routes: THE sourced light of the colony.
   // ([-2, -8] is gone, owner 2026-08-27: it stood 0.24u off the south street's
@@ -1185,6 +1206,202 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     for (const { mesh } of headParts) light.excludedMeshes.push(mesh);
     light.excludedMeshes.push(post);
   });
+
+  // ---- The muster bell: the town-centre landmark, real geometry (DEC-028).
+  // An iron bell in a timber A-frame on a stacked-stone plinth — the thing the
+  // colony rings when a breach opens. It replaces the spawn-marker banner,
+  // which was both a flat cutout and planted on [0,0], i.e. on the tile every
+  // hero spawns AND respawns on: the standard swallowed whoever came back. So
+  // the muster pad above stays clear ground and the bell stands on the plaza's
+  // north-west shoulder, in the widest gap between the north and west breach
+  // streets (bearing 133 deg) — at r 4.6 the plinth clears both painted strips
+  // by more than STREET_WIDTH / 2 plus its own radius, which is the same rule
+  // the lantern posts follow. North of the pad is deliberate: the locked
+  // camera looks north, so the landmark stands BEHIND respawning heroes
+  // instead of in front of them.
+  // Built down here, after the lantern bank, so it can hang one of those
+  // lanterns: the plaza sources no light of its own and the first pass
+  // rendered a perfectly correct bell as a black smudge on black dirt.
+  const BELL_BEARING = (133 * Math.PI) / 180;
+  const BELL_R = 4.6;
+  const bx = COLONY_MAP.teamSpawn[0] + Math.cos(BELL_BEARING) * BELL_R;
+  const bz = COLONY_MAP.teamSpawn[1] + Math.sin(BELL_BEARING) * BELL_R;
+  const PLINTH_Y = 0.25; // plinth centre height; children are placed off ground
+
+  const bellTimberMat = new StandardMaterial('mat_bell_timber', scene);
+  bellTimberMat.diffuseColor = hex('#a47448'); // lighter than the barrels: at
+  bellTimberMat.emissiveColor = hex(PALETTE.lanternAmber).scale(0.07); // ground
+  bellTimberMat.specularColor = Color3.Black(); // value the frame vanished
+  bellTimberMat.maxSimultaneousLights = 8;
+  const bellTimberTex = tryTexture(scene, '/art/textures/saloon-planking_v2_512.png');
+  if (bellTimberTex) {
+    bellTimberTex.uScale = 1;
+    bellTimberTex.vScale = 1.2; // 2.4 banded the raked legs like ladder rungs
+    bellTimberMat.diffuseTexture = bellTimberTex;
+  }
+  const bellBrassMat = new StandardMaterial('mat_bell_brass', scene);
+  // Dark for brass on purpose: at #c08a3c the flat (untextured) casting sat a
+  // full stop above every textured surface near it and the bloom pass turned
+  // it into a pale-yellow paper cone.
+  bellBrassMat.diffuseColor = hex('#8a5f28');
+  // Cast-metal surface, wrapped once around the casting. Untextured brass blew
+  // out to near-white under the key light at the play camera's steep angle —
+  // a curved flat surface has nothing to break the specular sheet.
+  const bellCastTex = tryTexture(scene, '/art/textures/metal-floor-plate_v2_512.png');
+  if (bellCastTex) {
+    bellCastTex.uScale = 1;
+    bellCastTex.vScale = 1;
+    bellBrassMat.diffuseTexture = bellCastTex;
+  }
+  bellBrassMat.specularColor = hex(PALETTE.lanternAmber).scale(0.15);
+  bellBrassMat.specularPower = 64;
+  bellBrassMat.emissiveColor = hex(PALETTE.rustAmber).scale(0.07);
+  bellBrassMat.maxSimultaneousLights = 8;
+
+  /** Everything hangs off the plinth, so the rig sites and yaws once. */
+  const bellRig = MeshBuilder.CreateCylinder(
+    'muster_bell_plinth',
+    { diameterTop: 2.38, diameterBottom: 2.64, height: 0.5, tessellation: 6 },
+    scene,
+  );
+  bellRig.position.set(bx, PLINTH_Y, bz);
+  bellRig.rotation.y = -BELL_BEARING + Math.PI / 2; // frames face the plaza
+  bellRig.material = carvedA;
+  bellRig.receiveShadows = true;
+  bellRig.isPickable = false;
+
+  /** Child part, placed in the rig's frame but with y measured from ground. */
+  const bellPart = (mesh: Mesh, x: number, y: number, z: number, mat: StandardMaterial): Mesh => {
+    mesh.parent = bellRig;
+    mesh.position.set(x, y - PLINTH_Y, z);
+    mesh.material = mat;
+    mesh.isPickable = false;
+    return mesh;
+  };
+
+  // second stone course, so the plinth reads as stacked masonry not a drum
+  bellPart(
+    MeshBuilder.CreateCylinder('bell_plinth_cap', { diameterTop: 1.84, diameterBottom: 2.07, height: 0.3, tessellation: 6 }, scene),
+    0, 0.65, 0, masonry,
+  ).receiveShadows = true;
+
+  // Two A-frames (one either side of the bell), legs raked in to a shared apex.
+  const APEX_Y = 4.4; // ~2x a hero card: below that the frame read as clutter
+  const FOOT_Y = 0.8; // top of the plinth cap
+  const LEG_SPREAD = 1.0; // foot offset from the apex line
+  const LEG_Z = 0.7; // half the gap between the two frames
+  const legLen = Math.hypot(APEX_Y - FOOT_Y, LEG_SPREAD);
+  const legTilt = Math.atan2(LEG_SPREAD, APEX_Y - FOOT_Y);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const leg = bellPart(
+        MeshBuilder.CreateCylinder(`bell_leg_${sx}_${sz}`, { diameter: 0.26, height: legLen, tessellation: 6 }, scene),
+        (sx * LEG_SPREAD) / 2, (FOOT_Y + APEX_Y) / 2, sz * LEG_Z,
+        bellTimberMat,
+      );
+      leg.rotation.z = sx * legTilt;
+    }
+  }
+  // collar tie across each frame: the horizontal that makes it read as an A
+  for (const sz of [-1, 1]) {
+    bellPart(
+      MeshBuilder.CreateBox(`bell_tie_${sz}`, { width: 1.34, height: 0.17, depth: 0.19 }, scene),
+      0, 2.5, sz * LEG_Z,
+      bellTimberMat,
+    );
+  }
+  // iron pivot beam spanning the apexes, plus the timber headstock hung on it
+  const beam = bellPart(
+    MeshBuilder.CreateCylinder('bell_beam', { diameter: 0.17, height: LEG_Z * 2 + 0.9, tessellation: 8 }, scene),
+    0, APEX_Y, 0,
+    lampIronMat,
+  );
+  beam.rotation.x = Math.PI / 2;
+  bellPart(
+    MeshBuilder.CreateBox('bell_headstock', { width: 0.85, height: 0.24, depth: 0.36 }, scene),
+    0, APEX_Y - 0.2, 0,
+    bellTimberMat,
+  );
+  // crown loop -> shoulder -> flared casting -> waist band -> lip -> clapper
+  const crown = bellPart(
+    MeshBuilder.CreateTorus('bell_crown', { diameter: 0.33, thickness: 0.064, tessellation: 10 }, scene),
+    0, APEX_Y - 0.48, 0,
+    lampIronMat,
+  );
+  crown.rotation.x = Math.PI / 2;
+  glow.addExcludedMesh(bellPart(
+    MeshBuilder.CreateCylinder('bell_shoulder', { diameterTop: 0.36, diameterBottom: 0.67, height: 0.23, tessellation: 14 }, scene),
+    0, APEX_Y - 0.74, 0,
+    bellBrassMat,
+  ));
+  const bellBody = bellPart(
+    MeshBuilder.CreateCylinder('bell_body', { diameterTop: 0.67, diameterBottom: 1.3, height: 1.0, tessellation: 14 }, scene),
+    0, APEX_Y - 1.35, 0,
+    bellBrassMat,
+  );
+  glow.addExcludedMesh(bellBody); // the brass catches light; it does not emit it
+  // waist band: one dark line across the casting, the same trick the lamp
+  // housing uses — without it the flat cone has no scale cue at all
+  bellPart(
+    MeshBuilder.CreateTorus('bell_band', { diameter: 1.1, thickness: 0.058, tessellation: 14 }, scene),
+    0, APEX_Y - 1.46, 0,
+    lampIronMat,
+  );
+  bellPart(
+    MeshBuilder.CreateTorus('bell_lip', { diameter: 1.3, thickness: 0.09, tessellation: 14 }, scene),
+    0, APEX_Y - 1.85, 0,
+    lampIronMat,
+  );
+  bellPart(
+    MeshBuilder.CreateSphere('bell_clapper', { diameter: 0.24, segments: 8 }, scene),
+    0, APEX_Y - 1.81, 0,
+    lampIronMat,
+  );
+  // pull-rope, dropped to hand height off the bell's waist
+  const rope = bellPart(
+    MeshBuilder.CreateCylinder('bell_rope', { diameter: 0.064, height: 2.4, tessellation: 5 }, scene),
+    0.26, APEX_Y - 3.05, 0,
+    lampIronMat,
+  );
+  rope.rotation.z = -0.1;
+
+  // The bell's own lantern, hung off the beam's plaza-side end. Same recipe as
+  // the street posts (glass housing + hot core + ground pool) but with NO new
+  // PointLight — the 8-light budget is spent, see the note above — and no
+  // billboard halo: the lamp hangs less than a metre from the bell and an
+  // additive disc that size washed straight over the brass, so the bell read
+  // as a lit blob instead of as metal standing next to a lamp.
+  const LANTERN_Z = -(LEG_Z + 0.36); // plaza-facing end of the beam
+  const LANTERN_Y = APEX_Y - 0.66;
+  const hook = bellPart(
+    MeshBuilder.CreateTorus('bell_lamp_hook', { diameter: 0.2, thickness: 0.045, tessellation: 8 }, scene),
+    0, APEX_Y - 0.14, LANTERN_Z,
+    lampIronMat,
+  );
+  hook.rotation.z = Math.PI / 2;
+  const bellGlass = bellPart(
+    MeshBuilder.CreateCylinder('bell_lamp_glass', { diameterTop: 0.38, diameterBottom: 0.43, height: 0.51, tessellation: 6 }, scene),
+    0, LANTERN_Y, LANTERN_Z,
+    lampGlassMat,
+  );
+  glow.addExcludedMesh(bellGlass); // only the filament feeds the glow layer
+  bellPart(
+    MeshBuilder.CreateSphere('bell_lamp_core', { diameter: 0.18, segments: 8 }, scene),
+    0, LANTERN_Y, LANTERN_Z,
+    lampCoreMat,
+  );
+  bellPart(
+    MeshBuilder.CreateCylinder('bell_lamp_cap', { diameterTop: 0.1, diameterBottom: 0.56, height: 0.26, tessellation: 6 }, scene),
+    0, LANTERN_Y + 0.38, LANTERN_Z,
+    lampIronMat,
+  );
+  // Ground pool under the frame: the same trick the approach lamps use to look
+  // sourced without spending a light slot.
+  const bellPool = MeshBuilder.CreatePlane('bell_lamp_pool', { size: 6.4 }, scene);
+  bellPool.rotation.x = Math.PI / 2;
+  bellPool.position.set(bx, 0.06, bz);
+  bellPool.material = poolMat;
+  bellPool.isPickable = false;
 
   // Entry tunnels: an archway bored through the cavern wall, black throat
   // behind it — the monsters come out of overrun tunnels, not out of houses

@@ -168,11 +168,6 @@ export class GameShell {
       this.scene.render();
     });
     window.addEventListener('resize', () => this.engine.resize());
-    // dev-only handle: lets the browser console (and automated checks) inspect
-    // the live scene — character scale, clip state, view wiring. Never in prod.
-    if (import.meta.env.DEV) {
-      (window as unknown as { scene: Scene }).scene = this.scene;
-    }
   }
 
   private setAuthority(a: Authority): void {

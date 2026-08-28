@@ -10,6 +10,8 @@
 //    heartbeat pulse, dissonant cluster swells, rare distant screeches.
 // Everything is synthesized on the fly — no audio assets, no loading.
 
+import { SampleBank } from './sample-bank.js';
+
 export type MusicTheme = 'hollow' | 'combat';
 
 /** Internal handle for a running theme: its crossfade gain, the per-step
@@ -33,6 +35,9 @@ export class FeelAudio {
   private lastGrowlAt = 0;
   private lastHitAt = 0;
   private lastDeathAt = 0;
+  /** Recorded combat SFX; null until an AudioContext exists. Cues fall back
+   * to the synth patches below whenever the bank can't play them. */
+  private bank: SampleBank | null = null;
 
   private ensure(): AudioContext | null {
     if (this.ctx) return this.ctx;
@@ -44,6 +49,8 @@ export class FeelAudio {
       this.musicBus = this.ctx.createGain();
       this.musicBus.gain.value = 0.5;
       this.musicBus.connect(this.master);
+      this.bank = new SampleBank(this.ctx, this.master);
+      this.bank.preload();
       return this.ctx;
     } catch {
       return null;
@@ -492,12 +499,14 @@ export class FeelAudio {
     this.noiseHit(t + 0.16, { duration: 0.06, gain: 0.035, type: 'highpass', freq: 4200 });
   }
 
-  /** Bone saw cleave: steel whoosh through the air, then a wet chunk. */
-  private sawCleave(t: number, power = 1): void {
+  /** Bone saw cleave: steel whoosh through the air, then a wet chunk.
+   * `impact: false` drops the chunk when the recorded crunch covers it. */
+  private sawCleave(t: number, power = 1, impact = true): void {
     // whoosh — noise swept up then down, like a blade passing the ear
     this.noiseHit(t, { duration: 0.13, gain: 0.16 * power, type: 'bandpass', freq: 420, sweepTo: 1900, q: 1.4, attack: 0.05 });
     // teeth ring on the swing
     this.metal(t + 0.02, 1180 + Math.random() * 90, 0.09, 0.05 * power);
+    if (!impact) return;
     // impact: wet, low, no crack
     this.noiseHit(t + 0.11, { duration: 0.12, gain: 0.18 * power, type: 'lowpass', freq: 900, sweepTo: 260 });
     this.body(t + 0.11, 150, 48, 0.16 * power, 0.22 * power);
@@ -524,13 +533,21 @@ export class FeelAudio {
     }
   }
 
-  /** Own hero's basic attack — the weapon voice for their kit. */
+  /** Own hero's basic attack — the weapon voice for their kit.
+   * The firearms are synthesized (owner reverted the recorded gunshots,
+   * 2026-08-27); only the sawbones impact comes off a recording. */
   shot(heroClass?: string): void {
     const ctx = this.ensure();
     if (!ctx || !this.master) return;
     const t = ctx.currentTime;
-    if (heroClass === 'sawbones') this.sawCleave(t);
-    else if (heroClass === 'rancher') this.scattergun(t);
+    if (heroClass === 'sawbones') {
+      // Hybrid: the swing is synthesized (no recorded blade in the CC0 packs
+      // we sourced) and the recorded crunch lands the impact 110ms later.
+      const sampled = this.bank?.play('hero/sawbones/impact', t + 0.11) ?? false;
+      this.sawCleave(t, 1, !sampled);
+      return;
+    }
+    if (heroClass === 'rancher') this.scattergun(t);
     else this.revolver(t);
   }
 
@@ -644,6 +661,7 @@ export class FeelAudio {
       this.lastDeathAt = now;
     }
     const t = ctx.currentTime;
+    if (this.bank?.play(`monster/death/${monsterType ?? 'shambler'}`, t)) return;
     const jitter = 0.9 + Math.random() * 0.2;
 
     switch (monsterType) {

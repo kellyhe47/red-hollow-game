@@ -41,9 +41,9 @@
   },
   "kels": {
     "accountId": "kels",
-    "lifetimeXp": 510,
-    "level": 4,
-    "skillPoints": 0,
+    "lifetimeXp": 905,
+    "level": 6,
+    "skillPoints": 2,
     "abilities": {
       "Q": 2,
       "E": 1

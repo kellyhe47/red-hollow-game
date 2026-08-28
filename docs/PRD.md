@@ -41,7 +41,7 @@ Combat feel is modeled on League of Legends (`[decided]` DEC-016): cooldown-gate
 
 ## 4. Colony, hotspots, civilians
 
-- **R-10** `[decided]` One map (v1): a cavern colony with **3 hotspots** — Saloon (8 civilians), Chapel (6), Homestead (6) — total **20 civilians**, **4 breach entry tunnels** at the cavern edges, and one marked **team spawn point** near the map center where heroes enter at wave 1 and respawn (R-33). **Names are sim/fixture IDs** (Saloon/Chapel/Homestead stay as strings for R-10, G-ids, and golden fixtures). **Meshes are Lykos utilitarian colony blocks** with western wood/brass/lantern wear (~70/30) — not a cowboy main street (DEC-026).
+- **R-10** `[decided]` One map (v1): a cavern colony with **3 hotspots** — Saloon (8 civilians), Chapel (8), Homestead (8) — total **24 civilians**, **4 breach entry tunnels** at the cavern edges, and one marked **team spawn point** near the map center where heroes enter at wave 1 and respawn (R-33). **Names are sim/fixture IDs** (Saloon/Chapel/Homestead stay as strings for R-10, G-ids, and golden fixtures). **Meshes are Lykos utilitarian colony blocks** with western wood/brass/lantern wear (~70/30) — not a cowboy main street (DEC-026).
 - **R-11** `[decided]` DEC-002 — Hotspot HP *is* its civilian count. A monster hit on a hotspot kills `ceil(damage/10)` civilians, clamped at 0 (G-006, G-007). Civilians are not simulated agents and cannot be healed, moved, or restored.
 - **R-12** `[source]` Losing one hotspot does **not** end the match while civilians survive elsewhere (G-009). An emptied hotspot is visually marked lost and is no longer a valid monster target (G-002).
 - **R-13** `[decided]` Emptied hotspots stay lost for the rest of the match; there is no recapture.
