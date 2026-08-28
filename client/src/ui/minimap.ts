@@ -265,30 +265,32 @@ export class Minimap {
     while (this.dyn.firstChild) this.dyn.removeChild(this.dyn.firstChild);
     while (this.rim.firstChild) this.rim.removeChild(this.rim.firstChild);
 
-    const planning = snap.phase === 'planning';
     const own = snap.heroes.find((h) => h.playerId === ownPlayerId) ?? null;
-    const heat = this.seamHeat(snap, planning);
+    const heat = this.seamHeat(snap);
 
     this.drawLight(snap, own);
     this.drawSeams(heat);
-    if (planning) this.drawThreatLanes(snap, heat);
     if (own?.alive) this.drawCameraField(own.pos);
     this.drawShelters(snap);
     this.drawPlaceables(snap);
     this.drawMonsters(snap);
     this.drawHeroes(snap, ownPlayerId);
     this.drawRim(heat);
-    this.setCaption(heat, planning);
+    this.setCaption(heat);
   }
 
-  /** 0..1 pressure per tunnel index. Planning forecasts from the wave table;
-   *  combat reads what is actually queued or already on the field. */
-  private seamHeat(snap: StateSnapshot, planning: boolean): number[] {
+  /** 0..1 pressure per tunnel index.
+   *
+   *  Combat only, deliberately. The wave table knows which seams open, but
+   *  showing that during planning hands the player the answer before the wave
+   *  has cost them anything — reading the breach is the thing the phase is
+   *  for. Every seam stays cold until the wave is actually running. */
+  private seamHeat(snap: StateSnapshot): number[] {
     const heat = COLONY_MAP.entryTunnels.map(() => 0);
-    const active = waveSpec(Math.max(1, snap.wave.number)).activeTunnels;
-    for (const i of active) if (heat[i] !== undefined) heat[i] = planning ? 0.3 : 0.35;
-    if (planning) return heat;
+    if (snap.phase !== 'combat') return heat;
 
+    const active = waveSpec(Math.max(1, snap.wave.number)).activeTunnels;
+    for (const i of active) if (heat[i] !== undefined) heat[i] = 0.35;
     for (const q of snap.wave.spawnQueue) if (heat[q.tunnelIndex] !== undefined) heat[q.tunnelIndex] = 1;
     COLONY_MAP.entryTunnels.forEach((t, i) => {
       if (heat[i] === 1) return;
@@ -348,50 +350,6 @@ export class Minimap {
         opacity: f(0.4 + 0.4 * h),
       }, g);
     });
-  }
-
-  /** Planning only: where each live seam will run. This is the whole reason
-   *  to look at the plate before a wave. */
-  private drawThreatLanes(snap: StateSnapshot, heat: number[]): void {
-    const g = n('g', {
-      fill: 'none', stroke: '#c0392b', 'stroke-width': '1.1',
-      'stroke-dasharray': '3 3.4', 'stroke-linecap': 'round', opacity: '.72',
-    }, this.dyn);
-    COLONY_MAP.entryTunnels.forEach((t, i) => {
-      if ((heat[i] ?? 0) <= 0) return;
-      const target = this.nearestHeldShelter(snap, t.pos);
-      if (!target) return;
-      const a = px(t.pos);
-      const b = px(target);
-      const mx = (a[0] + b[0]) / 2 + (a[1] - b[1]) * 0.07;
-      const my = (a[1] + b[1]) / 2 + (b[0] - a[0]) * 0.07;
-      n('path', { d: `M${f(a[0])} ${f(a[1])} Q${f(mx)} ${f(my)} ${f(b[0])} ${f(b[1])}` }, g);
-      const u = 0.72;
-      const iu = 1 - u;
-      const hx = iu * iu * a[0] + 2 * iu * u * mx + u * u * b[0];
-      const hy = iu * iu * a[1] + 2 * iu * u * my + u * u * b[1];
-      const dx = 2 * iu * (mx - a[0]) + 2 * u * (b[0] - mx);
-      const dy = 2 * iu * (my - a[1]) + 2 * u * (b[1] - my);
-      n('path', {
-        d: 'M0 0 L-4.5 -2.6 L-4.5 2.6 Z', fill: '#c0392b', opacity: '.85',
-        transform: `translate(${f(hx)} ${f(hy)}) rotate(${f((Math.atan2(dy, dx) * 180) / Math.PI)})`,
-      }, g);
-    });
-  }
-
-  /** Emptied shelters are not targets any more — the lane must not point at one. */
-  private nearestHeldShelter(snap: StateSnapshot, from: Vec2): Vec2 | null {
-    let best: Vec2 | null = null;
-    let bestD = Infinity;
-    for (const h of COLONY_MAP.hotspots) {
-      if ((snap.hotspots.find((s) => s.id === h.id)?.civilians ?? 0) <= 0) continue;
-      const d = (h.pos[0] - from[0]) ** 2 + (h.pos[1] - from[1]) ** 2;
-      if (d < bestD) {
-        bestD = d;
-        best = h.pos;
-      }
-    }
-    return best;
   }
 
   /** What the locked isometric camera actually shows: narrow at the near
@@ -590,7 +548,7 @@ export class Minimap {
     });
   }
 
-  private setCaption(heat: number[], planning: boolean): void {
+  private setCaption(heat: number[]): void {
     const live = COLONY_MAP.entryTunnels
       .map((t, i) => ({ side: tunnelSide(t.pos).toUpperCase(), h: heat[i] ?? 0 }))
       .filter((x) => x.h > 0)
@@ -600,8 +558,7 @@ export class Minimap {
       this.cap.classList.remove('hot');
       return;
     }
-    const seams = live.join(' · ');
-    this.cap.textContent = planning ? `next wave · ${seams}` : `${seams} open`;
-    this.cap.classList.toggle('hot', !planning);
+    this.cap.textContent = `${live.join(' · ')} open`;
+    this.cap.classList.add('hot');
   }
 }

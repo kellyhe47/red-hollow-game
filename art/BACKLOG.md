@@ -80,17 +80,18 @@ by committing under `art/` + logging in `art/asset-log.csv` + a cross-session pi
       frames pose-continuous.
 
 ## Queued (Comfy generation — costs credits, run through the existing pipeline contracts)
-- [ ] **Colonist defender card set** (NEW, DEC-030, 2026-08-27 — engine session). The Barricade is
-      retired; a placeable **Colonist** replaces it: a townsfolk defender holding a pistol, 150 HP,
-      that walks (leashed) and shoots. Because it is a person, it is a **DEC-026 2.5D standing
-      card**, NOT a prop standee — run it through the *characters* pipeline, same contract as the
-      heroes (front / threequarter / back + card conditioning), height ~2.9. Also needed: a
-      `colonist-portrait_v1_512.png` and a **shop icon** `colonist_v1_256/1024.png` through the
-      item-icon pipeline (set-consistent with the other four shop icons).
-      Engine is NOT blocked: the placeholder resolver already answers `placeable/colonist` with a
-      figure-shaped billboard, and the shop uses `icons/civilian_v1_256.png` as an interim. When the
-      art lands, one line in `client/src/art/resolver.ts` (marked with a DEC-030 NOTE) upgrades it
-      to the card set, and one line in `client/src/ui/screens.ts` swaps the icon.
+- [x] **Colonist defender card + animation set** (DEC-030, 2026-08-27): ordinary settlement worker
+      holding a pistol, delivered through the DEC-026 character pipeline rather than as a prop.
+      Front / threequarter / true back plus the full 6-state engine contract (walk-a/b, ready,
+      fire, death-fall, death-slump) live under `art/characters/`; all six pose frames pass Tier-1
+      QA and are conditioned into 8-way cards with mirrored views and relief maps. Runtime resolver
+      now uses the 2.6-high `colonist` card set and gives its x-ray silhouette the friendly amber.
+      Runtime wiring completed 2026-08-28 (engine session): `defender_fired` turns the card toward
+      what it shot, plays fire -> ready, and spawns muzzle-flash + tracer; walk A/B, the 8 facing
+      sectors and death-fall -> death-slump are pinned by `client/test/colonist-cardset.test.ts`.
+- [ ] **Colonist portrait + shop icon** — `colonist-portrait_v1_512.png` plus
+      `colonist_v1_256/1024.png` through the item-icon pipeline. The shop continues to use
+      `icons/civilian_v1_256.png` as its interim icon.
       Retired: `art/props/barricade_v1_1024.png` + `barricade-damaged_v1_1024.png` and
       `art/icons/wooden-barricade_v1_*.png` are now unreferenced — **keep them committed**, do not
       delete (CLAUDE.md rule).

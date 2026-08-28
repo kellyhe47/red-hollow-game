@@ -136,6 +136,16 @@ describe('street lamps (owner 2026-08-27)', () => {
 });
 
 describe('resolver seam', () => {
+  it('resolves the Colonist defender as a complete animated character card set', () => {
+    const def = new ArtResolver().resolve('placeable/colonist');
+    expect(def).toMatchObject({
+      kind: 'cardset',
+      character: 'colonist',
+      height: 2.6,
+      fallbackUrl: '/art/characters/colonist-card_v1.png',
+    });
+  });
+
   it('placeholder answers every key — no code path blocks on an asset existing', () => {
     const chain = new ChainResolver([new ArtResolver(), new PlaceholderResolver()]);
     for (const key of [

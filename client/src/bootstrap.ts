@@ -27,6 +27,27 @@ export interface CoopConnector {
   join(callsign: string, code: string): Promise<Authority>;
 }
 
+/** Placement markers render after the world (0) and both card groups (1, 2).
+ * Kept out of the card groups on purpose: those keep the world depth buffer so
+ * buildings still occlude characters, which is the exact behaviour a ground
+ * marker must NOT have. See the note where the ghost is built. */
+const PLACEMENT_MARKER_GROUP = 3;
+
+/** Muzzle anchor per defender: how high on the body the weapon sits, how far
+ * along the aim line to push the flash so it reads off the barrel instead of
+ * inside the chest, and how big the flash is. Colonist card stands 2.9 high
+ * with the pistol at the hand; the turret standee is 1.9 with a heavier barrel
+ * (20 damage a shot against the Colonist's 12). Heroes use the same 1.1/0.5
+ * shape at their own scale.
+ *
+ * Keyed by placeable type and asserted against the sim's defender roster in
+ * client/test/colonist-cardset.test.ts — a new defender with no entry here
+ * would otherwise fire silently and invisibly. */
+export const DEFENDER_MUZZLE: Record<string, { y: number; reach: number; flash: number }> = {
+  colonist: { y: 1.12, reach: 0.42, flash: 0.6 },
+  turret: { y: 1.1, reach: 0.5, flash: 0.85 },
+};
+
 export class GameShell {
   readonly engine: Engine;
   readonly scene: Scene;
@@ -406,6 +427,27 @@ export class GameShell {
           }
           break;
         }
+        case 'defender_fired': {
+          const pl = snap.placeables.find((p) => p.id === ev['defender_id']);
+          const anchor = pl ? DEFENDER_MUZZLE[pl.type] : undefined;
+          if (!pl || !anchor) break;
+          const target = snap.monsters.find((m) => m.id === ev['target_id']);
+          if (!target) break;
+          const ang = Math.atan2(target.pos[1] - pl.pos[1], target.pos[0] - pl.pos[0]);
+          // Only the Colonist has a card to turn and a body to recoil: it faces
+          // the target, plays anim_fire then anim_ready, and carries the pistol
+          // report. The turret is a fixed standee — it gets the muzzle flash and
+          // tracer without any pose change.
+          if (pl.type === 'colonist') {
+            this.binder.defenderFire(pl.id, snap.simElapsed, ang);
+            this.audio.defenderShot();
+          }
+          const dir = new Vector3(Math.cos(ang), 0, Math.sin(ang));
+          const muzzle = toV3(pl.pos, anchor.y).add(dir.scale(anchor.reach));
+          this.vfx.spawn('muzzle-flash', muzzle, { scale: anchor.flash, life: 0.08 });
+          this.vfx.tracer(muzzle, toV3(target.pos, 1.0));
+          break;
+        }
         case 'med_pulse': {
           const pl = snap.placeables.find((p) => p.id === ev['placeable_id']);
           if (pl) this.vfx.spawn('heal-pulse', toV3(pl.pos, 0.3), { scale: 2.2, life: 0.8, growth: 3.6, flat: true });
@@ -586,6 +628,7 @@ export class GameShell {
         mat.diffuseColor = Color3.Black();
         mat.emissiveColor = Color3.White();
         mat.disableLighting = true;
+        mat.disableDepthWrite = true;
         mat.alphaMode = 1; // additive
         this.ghost.material = mat;
         this.rangeRing = MeshBuilder.CreatePlane('ghost_range', { size: 1 }, this.scene);
@@ -600,8 +643,19 @@ export class GameShell {
         rmat.diffuseColor = Color3.Black();
         rmat.emissiveColor = Color3.FromHexString('#c9762f');
         rmat.disableLighting = true;
+        rmat.disableDepthWrite = true;
         rmat.alphaMode = 1;
         this.rangeRing.material = rmat;
+        // Both markers draw last, in their own group, with the depth buffer
+        // cleared first (unlike the card groups, which keep world depth so
+        // buildings still occlude characters). These are 6-8cm decals: under
+        // normal depth testing ANYTHING standing on the tile under the cursor
+        // hid them — a home, a shelter, the muster pad — so the indicator that
+        // tells you where the turret is about to land silently vanished on
+        // exactly the tiles you most need to judge. A placement marker is UI:
+        // it always shows.
+        this.ghost.renderingGroupId = PLACEMENT_MARKER_GROUP;
+        this.rangeRing.renderingGroupId = PLACEMENT_MARKER_GROUP;
       }
       this.ghost.position = toV3(cursor, 0.08);
       const verdict = validatePlacementZone(cursor, snap.placeables);

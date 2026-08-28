@@ -53,10 +53,10 @@ export class PlaceholderResolver implements VisualResolver {
       return { kind: 'billboard', url: null, height: big ? 3.4 : 2.0, tint: '#b04030' };
     }
     if (key.startsWith('placeable/')) {
-      // Colonist is a person (DEC-026 standing card), but an untextured
-      // billboard renders as a flat lit-from-nowhere slab that fights the
-      // Lantern Deep palette. Until the card art lands it stands as a body in
-      // the world, in the same primitive language as the other placeables.
+      // Fallback only — ArtResolver answers placeable/colonist with the real
+      // card set. This is what shows if the conditioned art fails to load, and
+      // it is a BODY rather than an untextured billboard on purpose: a blank
+      // card renders as a flat lit-from-nowhere slab that fights the palette.
       if (key.includes('colonist')) {
         return { kind: 'cylinder', diameter: 0.9, height: 2.2, color: '#6b4f30', emissive: '#c07a34' };
       }
@@ -96,6 +96,15 @@ export class ArtResolver implements VisualResolver {
     this.catalog.set('monster/spitter', cards('spitter', 'characters/spitter-card_v2.png', 2.7));
     this.catalog.set('monster/burrower', cards('burrower', 'characters/burrower-card_v1.png', 2.2));
     this.catalog.set('monster/bull_behemoth', cards('bull-behemoth', 'characters/bull-behemoth-card_v1.png', 4.4));
+    // 2.6, not the heroes' 3.0 — and NOT because the colonist is 0.4 shorter.
+    // This number is the CARD side; the figure only fills part of it, so what
+    // lands on screen is px_height/1024 * height. The colonist painting fills
+    // 958px against the gunslinger's 860, so a card height that looks smaller
+    // than a hero's still renders taller than one: 2.9 put an ordinary
+    // settlement worker at 2.71 against the gunslinger's 2.52. 2.6 gives ~2.43
+    // — a civilian who reads a little shorter than everyone armed, which is the
+    // point of him. Pinned by the proportion test in colonist-cardset.test.ts.
+    this.catalog.set('placeable/colonist', cards('colonist', 'characters/colonist-card_v1.png', 2.6));
 
     // placeable standees (art/placeables/, asset-track keepers); primitive fallback
     const ph = new PlaceholderResolver();
@@ -104,10 +113,6 @@ export class ArtResolver implements VisualResolver {
         kind: 'propcard', sprite, height, damagedSprite, fallback: ph.resolve(key),
       });
     };
-    // NOTE (DEC-030): the Colonist is a DEC-026 2.5D character card, not a prop
-    // standee. It stays on the PlaceholderResolver billboard until the card art
-    // lands (art/BACKLOG.md); then one line here upgrades it:
-    //   this.catalog.set('placeable/colonist', cards('colonist', 'characters/colonist-card_v1.png', 2.9));
     // The retired barricade paintings (barricade_v1_1024 + damaged) stay
     // committed and unreferenced.
     prop('placeable/spike_trap', 'spike-trap_v1_1024', 0.9);

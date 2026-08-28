@@ -34,6 +34,7 @@ export class FeelAudio {
   private schedulerId: ReturnType<typeof setInterval> | null = null;
   private lastGrowlAt = 0;
   private lastHitAt = 0;
+  private lastDefenderShotAt = 0;
   private lastDeathAt = 0;
   /** Recorded combat SFX; null until an AudioContext exists. Cues fall back
    * to the synth patches below whenever the bank can't play them. */
@@ -549,6 +550,21 @@ export class FeelAudio {
     }
     if (heroClass === 'rancher') this.scattergun(t);
     else this.revolver(t);
+  }
+
+  /** A placed defender's pistol, heard from across the street. Same revolver
+   * voice as a hero's, at roughly half power: shot() is mixed as the weapon in
+   * YOUR hands, and a Colonist's is someone else's gun some distance off — at
+   * hero level a line of them drowns the wave. Rate-limited like hit() for the
+   * same reason: several defenders firing on one tick collapse into a single
+   * report instead of stacking into a clipped mush. */
+  defenderShot(): void {
+    const ctx = this.ensure();
+    if (!ctx || !this.master) return;
+    const now = performance.now();
+    if (now - this.lastDefenderShotAt < 70) return;
+    this.lastDefenderShotAt = now;
+    this.revolver(ctx.currentTime, 0.5);
   }
 
   /** Ability cast — same weapon vocabulary, scaled to the ability. */

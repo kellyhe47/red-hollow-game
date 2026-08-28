@@ -297,6 +297,224 @@
       "NW": "back_mirror"
     }
   },
+  "colonist": {
+    "back": {
+      "feet_y": 994,
+      "bbox": [
+        209,
+        39,
+        684,
+        995
+      ],
+      "px_height": 957,
+      "source": "characters/colonist-card_v1_back.png"
+    },
+    "back_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        339,
+        39,
+        814,
+        995
+      ],
+      "px_height": 957,
+      "source": "characters/colonist-card_v1_back.png",
+      "mirrored_from": "back"
+    },
+    "canon": {
+      "feet_y": 994,
+      "bbox": [
+        347,
+        41,
+        725,
+        995
+      ],
+      "px_height": 955,
+      "source": "characters/colonist-card_v1.png"
+    },
+    "front": {
+      "feet_y": 994,
+      "bbox": [
+        320,
+        38,
+        816,
+        995
+      ],
+      "px_height": 958,
+      "source": "characters/colonist-card_v1_front.png"
+    },
+    "threequarter": {
+      "feet_y": 994,
+      "bbox": [
+        347,
+        41,
+        725,
+        995
+      ],
+      "px_height": 955,
+      "source": "characters/colonist-card_v1_threequarter.png"
+    },
+    "threequarter_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        298,
+        41,
+        676,
+        995
+      ],
+      "px_height": 955,
+      "source": "characters/colonist-card_v1_threequarter.png",
+      "mirrored_from": "threequarter"
+    },
+    "facing_map": {
+      "S": "front",
+      "SE": "threequarter",
+      "SW": "threequarter_mirror",
+      "E": "threequarter",
+      "W": "threequarter_mirror",
+      "N": "back",
+      "NE": "back",
+      "NW": "back_mirror"
+    },
+    "anim_death_fall": {
+      "feet_y": 994,
+      "bbox": [
+        173,
+        159,
+        855,
+        997
+      ],
+      "px_height": 839,
+      "source": "characters/anim/colonist-anim-death-fall_v1_rgba.png"
+    },
+    "anim_death_fall_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        168,
+        159,
+        850,
+        997
+      ],
+      "px_height": 839,
+      "source": "characters/anim/colonist-anim-death-fall_v1_rgba.png",
+      "mirrored_from": "anim_death_fall"
+    },
+    "anim_death_slump": {
+      "feet_y": 994,
+      "bbox": [
+        67,
+        440,
+        764,
+        997
+      ],
+      "px_height": 558,
+      "source": "characters/anim/colonist-anim-death-slump_v1_rgba.png"
+    },
+    "anim_death_slump_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        259,
+        440,
+        956,
+        997
+      ],
+      "px_height": 558,
+      "source": "characters/anim/colonist-anim-death-slump_v1_rgba.png",
+      "mirrored_from": "anim_death_slump"
+    },
+    "anim_fire": {
+      "feet_y": 994,
+      "bbox": [
+        207,
+        117,
+        867,
+        995
+      ],
+      "px_height": 879,
+      "source": "characters/anim/colonist-anim-fire_v1_rgba.png"
+    },
+    "anim_fire_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        156,
+        117,
+        816,
+        995
+      ],
+      "px_height": 879,
+      "source": "characters/anim/colonist-anim-fire_v1_rgba.png",
+      "mirrored_from": "anim_fire"
+    },
+    "anim_ready": {
+      "feet_y": 994,
+      "bbox": [
+        116,
+        73,
+        696,
+        995
+      ],
+      "px_height": 923,
+      "source": "characters/anim/colonist-anim-ready_v1_rgba.png"
+    },
+    "anim_ready_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        327,
+        73,
+        907,
+        995
+      ],
+      "px_height": 923,
+      "source": "characters/anim/colonist-anim-ready_v1_rgba.png",
+      "mirrored_from": "anim_ready"
+    },
+    "anim_walk_a": {
+      "feet_y": 994,
+      "bbox": [
+        290,
+        49,
+        789,
+        996
+      ],
+      "px_height": 948,
+      "source": "characters/anim/colonist-anim-walk-a_v1_rgba.png"
+    },
+    "anim_walk_a_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        234,
+        49,
+        733,
+        996
+      ],
+      "px_height": 948,
+      "source": "characters/anim/colonist-anim-walk-a_v1_rgba.png",
+      "mirrored_from": "anim_walk_a"
+    },
+    "anim_walk_b": {
+      "feet_y": 994,
+      "bbox": [
+        295,
+        60,
+        738,
+        995
+      ],
+      "px_height": 936,
+      "source": "characters/anim/colonist-anim-walk-b_v1_rgba.png"
+    },
+    "anim_walk_b_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        285,
+        60,
+        728,
+        995
+      ],
+      "px_height": 936,
+      "source": "characters/anim/colonist-anim-walk-b_v1_rgba.png",
+      "mirrored_from": "anim_walk_b"
+    }
+  },
   "gunslinger": {
     "back": {
       "feet_y": 957,
@@ -640,6 +858,29 @@
       "NE": "back",
       "NW": "back_mirror"
     },
+    "anim_cast_e": {
+      "feet_y": 985,
+      "bbox": [
+        62,
+        48,
+        963,
+        987
+      ],
+      "px_height": 940,
+      "source": "characters/anim/rancher-anim-cast-e_v1_rgba.png"
+    },
+    "anim_cast_e_mirror": {
+      "feet_y": 985,
+      "bbox": [
+        60,
+        48,
+        961,
+        987
+      ],
+      "px_height": 940,
+      "source": "characters/anim/rancher-anim-cast-e_v1_rgba.png",
+      "mirrored_from": "anim_cast_e"
+    },
     "anim_cast_q": {
       "feet_y": 949,
       "bbox": [
@@ -800,29 +1041,6 @@
       "px_height": 891,
       "source": "characters/anim/rancher-anim-walk-b_v1_rgba.png",
       "mirrored_from": "anim_walk_b"
-    },
-    "anim_cast_e": {
-      "feet_y": 985,
-      "bbox": [
-        62,
-        48,
-        963,
-        987
-      ],
-      "px_height": 940,
-      "source": "characters/anim/rancher-anim-cast-e_v1_rgba.png"
-    },
-    "anim_cast_e_mirror": {
-      "feet_y": 985,
-      "bbox": [
-        60,
-        48,
-        961,
-        987
-      ],
-      "px_height": 940,
-      "source": "characters/anim/rancher-anim-cast-e_v1_rgba.png",
-      "mirrored_from": "anim_cast_e"
     }
   },
   "ravager": {
@@ -1122,6 +1340,52 @@
       "NE": "back",
       "NW": "back_mirror"
     },
+    "anim_cast_e": {
+      "feet_y": 994,
+      "bbox": [
+        17,
+        96,
+        1007,
+        995
+      ],
+      "px_height": 900,
+      "source": "characters/anim/sawbones-anim-cast-e_v1_rgba.png"
+    },
+    "anim_cast_e_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        16,
+        96,
+        1006,
+        995
+      ],
+      "px_height": 900,
+      "source": "characters/anim/sawbones-anim-cast-e_v1_rgba.png",
+      "mirrored_from": "anim_cast_e"
+    },
+    "anim_cast_q": {
+      "feet_y": 994,
+      "bbox": [
+        23,
+        96,
+        1002,
+        995
+      ],
+      "px_height": 900,
+      "source": "characters/anim/sawbones-anim-cast-q_v1_rgba.png"
+    },
+    "anim_cast_q_mirror": {
+      "feet_y": 994,
+      "bbox": [
+        21,
+        96,
+        1000,
+        995
+      ],
+      "px_height": 900,
+      "source": "characters/anim/sawbones-anim-cast-q_v1_rgba.png",
+      "mirrored_from": "anim_cast_q"
+    },
     "anim_death_fall": {
       "feet_y": 959,
       "bbox": [
@@ -1259,52 +1523,6 @@
       "px_height": 856,
       "source": "characters/anim/sawbones-anim-walk-b_v6_rgba.png",
       "mirrored_from": "anim_walk_b"
-    },
-    "anim_cast_e": {
-      "feet_y": 994,
-      "bbox": [
-        17,
-        96,
-        1007,
-        995
-      ],
-      "px_height": 900,
-      "source": "characters/anim/sawbones-anim-cast-e_v1_rgba.png"
-    },
-    "anim_cast_e_mirror": {
-      "feet_y": 994,
-      "bbox": [
-        16,
-        96,
-        1006,
-        995
-      ],
-      "px_height": 900,
-      "source": "characters/anim/sawbones-anim-cast-e_v1_rgba.png",
-      "mirrored_from": "anim_cast_e"
-    },
-    "anim_cast_q": {
-      "feet_y": 994,
-      "bbox": [
-        23,
-        96,
-        1002,
-        995
-      ],
-      "px_height": 900,
-      "source": "characters/anim/sawbones-anim-cast-q_v1_rgba.png"
-    },
-    "anim_cast_q_mirror": {
-      "feet_y": 994,
-      "bbox": [
-        21,
-        96,
-        1000,
-        995
-      ],
-      "px_height": 900,
-      "source": "characters/anim/sawbones-anim-cast-q_v1_rgba.png",
-      "mirrored_from": "anim_cast_q"
     }
   },
   "shambler": {

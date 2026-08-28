@@ -41,11 +41,11 @@
   },
   "kels": {
     "accountId": "kels",
-    "lifetimeXp": 905,
-    "level": 6,
+    "lifetimeXp": 1140,
+    "level": 7,
     "skillPoints": 2,
     "abilities": {
-      "Q": 2,
+      "Q": 3,
       "E": 1
     }
   },

@@ -34,8 +34,9 @@ import {
   setHitFlash,
 } from './card-materials.js';
 
-/** Hero classes get the lantern-amber x-ray tint; monsters ember-red. */
+/** Hero classes are camera anchors; all armed friendlies use amber x-ray tint. */
 const HERO_CHARACTERS = new Set(['gunslinger', 'rancher', 'sawbones']);
+const FRIENDLY_CHARACTERS = new Set([...HERO_CHARACTERS, 'colonist']);
 
 /** Animation keyframe views (manifest `anim_*` entries, built per character
  * by art/tools/build_anim_frames.py). Any subset may exist; the state machine
@@ -82,8 +83,12 @@ const COLLAPSE_ROT = 0.5;
  * through the world, not dying. The fade carries the exit; this is a slump. */
 const COLLAPSE_SINK = 0.12;
 const COLLAPSE_SQUASH = 0.22;    // body giving way under itself
-const FIRE_HOLD_S = 0.12;    // fire frame per shot (punch() marks the shot)
+const FIRE_HOLD_S = 0.12;    // fire frame per shot (a shot marker sets shotStart)
 const READY_HOLD_S = 0.55;   // gun stays drawn this long after the last shot
+/** How long a ranged defender keeps its card turned toward what it shot. Matched
+ * to READY_HOLD_S so the body faces the target for the whole fire->ready beat
+ * instead of snapping back to its walk heading mid-pose. */
+const AIM_HOLD_S = READY_HOLD_S;
 const CAST_HOLD_S = 0.45;    // ability pose per cast (cast() marks the cast)
 const STRIDE_HZ = 2.6;       // walk A/B alternation, matches the motion bob
 
@@ -119,6 +124,15 @@ interface BoundView {
   /** When the death sequence started (sim seconds), null while alive. */
   deathStart: number | null;
   legacyCard: boolean;
+  /** sim_elapsed of the last shot — drives the anim_fire -> anim_ready beat.
+   * Separate from punchStart so a caller can mark a shot without also owning
+   * the recoil offset (and vice versa). */
+  shotStart: number;
+  /** Held aim heading that outranks movement for the 8-way view swap, and the
+   * time it lapses. Ranged defenders face what they shoot (DEC-030). */
+  aimAngle: number | null;
+  aimUntil: number;
+
   // attack-punch animation (visual only): sim-plane offset that peaks mid-way
   punchAngle: number;
   punchDist: number;
@@ -208,7 +222,7 @@ export class MatchViewBinder {
     const cardSilhouettes = new Map<string, Mesh>();
     const cardHeightPx = new Map<string, number>();
     const silTint = Color3.FromHexString(
-      HERO_CHARACTERS.has(character) ? PALETTE.lanternAmber : PALETTE.emberRed,
+      FRIENDLY_CHARACTERS.has(character) ? PALETTE.lanternAmber : PALETTE.emberRed,
     );
     for (const viewName of viewNames) {
       const masterMesh = this.reliefs.master(character, viewName, height, alphaCutOff);
@@ -305,6 +319,7 @@ export class MatchViewBinder {
       leanZ: 0,
       deathStart: null,
       legacyCard: false,
+      shotStart: 0, aimAngle: null, aimUntil: 0,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       castSlot: null, castStart: 0,
       propSprite: null,
@@ -459,6 +474,7 @@ export class MatchViewBinder {
       cardCharacter: null, cardHeight: 0, cardSector: null, cardViewName: null,
       cardViews: null, cardSilhouettes: null, cardHeightPx: null,
       lastPos: null, animName: null, leanZ: 0, deathStart: null, legacyCard: false,
+      shotStart: 0, aimAngle: null, aimUntil: 0,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       castSlot: null, castStart: 0,
       propSprite: def.sprite,
@@ -570,6 +586,7 @@ export class MatchViewBinder {
       cardHeight: def.kind === 'cardset' ? def.height : 0,
       cardSector: null, cardViewName: null, cardViews: null, cardSilhouettes: null, cardHeightPx: null,
       lastPos: null, animName: null, leanZ: 0, deathStart: null, legacyCard,
+      shotStart: 0, aimAngle: null, aimUntil: 0,
       punchAngle: 0, punchDist: 0, punchStart: 0, punchDur: 0,
       castSlot: null, castStart: 0,
       propSprite: legacyPropSprite,
@@ -619,6 +636,29 @@ export class MatchViewBinder {
     if (!view) return;
     view.punchAngle = angle;
     view.punchDist = dist;
+    view.punchStart = now;
+    view.punchDur = dur;
+    view.shotStart = now; // a punch IS the shot/swing for heroes and melee monsters
+  }
+
+  /** Ranged defender fire (DEC-030 Colonist): turn the card toward what it shot,
+   * hold that heading through the fire->ready beat, and recoil backward along
+   * the shot line.
+   *
+   * Deliberately NOT punch(): that hook's `angle` already means two different
+   * things depending on the caller — recoil direction for heroes (facing + PI),
+   * lunge direction for melee monsters (toward the target). A third caller
+   * passing a raw aim angle would read it a third way, and the bug would be a
+   * colonist kicking forward into the monster it just shot. This takes the AIM
+   * heading and derives the recoil itself, so there is one meaning at the seam. */
+  defenderFire(entityId: string, now: number, aimAngle: number, recoil = 0.18, dur = 0.16): void {
+    const view = this.views.get(entityId);
+    if (!view) return;
+    view.aimAngle = aimAngle;
+    view.aimUntil = now + AIM_HOLD_S;
+    view.shotStart = now;
+    view.punchAngle = aimAngle + Math.PI;
+    view.punchDist = recoil;
     view.punchStart = now;
     view.punchDur = dur;
   }
@@ -754,8 +794,11 @@ export class MatchViewBinder {
       if (view.cardCharacter && !view.legacyCard) {
         // Heroes face the cursor (R-30) — aim beats movement; monsters keep
         // movement-first with target fallback.
+        // facingAngle() is called unconditionally: it owns lastPos bookkeeping.
         const moveAngle = this.facingAngle(view, pos, facingFallback);
-        const angle = aimPriority ? facingFallback ?? moveAngle : moveAngle;
+        if (view.aimAngle !== null && now >= view.aimUntil) view.aimAngle = null;
+        const angle =
+          view.aimAngle ?? (aimPriority ? facingFallback ?? moveAngle : moveAngle);
         if (angle !== null) view.cardSector = updateSector(view.cardSector, angle);
 
         // Animation state machine: keyframe override beats the facing view.
@@ -772,7 +815,7 @@ export class MatchViewBinder {
           }
           const sinceCast = view.castSlot !== null ? now - view.castStart : Infinity;
           if (sinceCast >= CAST_HOLD_S) view.castSlot = null;
-          const sinceShot = view.punchStart > 0 ? now - view.punchStart : Infinity;
+          const sinceShot = view.shotStart > 0 ? now - view.shotStart : Infinity;
           if (view.castSlot !== null) {
             frame = view.castSlot === 'Q' ? 'anim_cast_q' : 'anim_cast_e';
           } else if (sinceShot < FIRE_HOLD_S) frame = 'anim_fire';

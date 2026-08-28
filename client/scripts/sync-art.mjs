@@ -54,6 +54,7 @@ const MANIFEST = [
   'characters/gunslinger-card_v1.png',
   'characters/rancher-card_v1.png',
   'characters/sawbones-card_v2.png',
+  'characters/colonist-card_v1.png',
   'characters/shambler-card_v1.png',
   'characters/ravager-card_v1.png',
   'characters/spitter-card_v2.png',
@@ -109,6 +110,7 @@ const MANIFEST = [
   'ui/levelup-card_v1_360x480.png',
   'ui/crosshair_v1_64x64.png',
   'ui/cursor_v1_64x64.png',
+  'ui/title-background_v2_1672x941.png',
   // props / facades (+ derived window emissive masks, art/AUDIT.md)
   'props/saloon-hab-facade_v2_512.png',
   'props/saloon-hab-facade_v2_emissive.png',

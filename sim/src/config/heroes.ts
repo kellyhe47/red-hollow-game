@@ -69,7 +69,7 @@ export const HEROES: Record<HeroClass, HeroSpec> = {
     rankMultiplier: 0.25,
     passive: { critEveryNth: 4, critMultiplier: 2 },
     abilities: {
-      Q: { name: 'fan_the_hammer', damage: 15, shots: 6, range: 8 },
+      Q: { name: 'fan_the_hammer', damage: 15, shots: 6, range: 12 },
       E: { name: 'deadeye', damage: 60, range: 16 },
     },
   },
