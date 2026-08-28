@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "coordinateSystem": {
+    "units": "meters",
+    "upAxis": "Y",
+    "forwardAxis": "-Z",
+    "pivot": "bottom-center"
+  },
+  "assets": [
+    {
+      "id": "saloon-communications-beacon",
+      "buildingId": "hs_saloon",
+      "file": "saloon-communications-beacon_v1.glb",
+      "conceptArt": "../../saloon-communications-beacon_v1_1024.png",
+      "rootNode": "SaloonCommunicationsBeacon_ROOT",
+      "dimensionsMeters": [2.8, 3.5, 2.2],
+      "roofFootprintMeters": [2.8, 2.2],
+      "defaultScale": 1,
+      "placement": {
+        "position": "building top-tier roof center",
+        "yaw": "match building top-tier yaw",
+        "verticalOffsetMeters": 0.02
+      },
+      "sockets": {
+        "roof": "SOCKET_ROOF",
+        "light": "SOCKET_LIGHT_AMBER",
+        "interaction": "SOCKET_INTERACT"
+      },
+      "embeddedLight": "LIGHT_BeaconAmber",
+      "recommendedShadowCasters": true,
+      "collision": "one simple 2.8 x 2.2 x 1.0 m box around the gantry only"
+    },
+    {
+      "id": "homestead-recycling-cistern",
+      "buildingId": "hs_homestead",
+      "file": "homestead-recycling-cistern_v1.glb",
+      "conceptArt": "../../homestead-recycling-cistern_v1_1024.png",
+      "rootNode": "HomesteadRecyclingCistern_ROOT",
+      "dimensionsMeters": [3.4, 2.1, 2.4],
+      "roofFootprintMeters": [3.4, 2.4],
+      "defaultScale": 1,
+      "placement": {
+        "position": "building top-tier roof center",
+        "yaw": "match building top-tier yaw",
+        "verticalOffsetMeters": 0.02
+      },
+      "sockets": {
+        "roof": "SOCKET_ROOF",
+        "light": "SOCKET_LIGHT_AMBER",
+        "interaction": "SOCKET_INTERACT"
+      },
+      "embeddedLight": "LIGHT_StatusAmber",
+      "recommendedShadowCasters": true,
+      "collision": "one simple 3.4 x 2.4 x 1.7 m box around the tank and pump"
+    }
+  ],
+  "sharedMaterials": [
+    "Iron_Dark",
+    "Brass_Tarnished",
+    "Rust_Plate",
+    "Cable_Rubber",
+    "Amber_Glass_Emissive",
+    "Amber_Core_Emissive",
+    "Gauge_Dusty_Apricot",
+    "Copper_Oxidized_Warm"
+  ]
+}

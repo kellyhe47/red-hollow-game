@@ -8,6 +8,7 @@ import { buildEnvironment, breachMouth } from '../src/scene/environment.js';
 import { ArtResolver, ChainResolver, PlaceholderResolver } from '../src/art/resolver.js';
 import { MatchViewBinder } from '../src/view/binder.js';
 import { MatchSim, MatchHost, snapshotMatchState, COLONY_MAP } from '@red-hollow/sim';
+import { STREETS, STREET_WIDTH } from '../src/scene/street-geometry.js';
 
 describe('environment (NullEngine)', () => {
   it('builds the Lantern Deep scene: tilted camera, 4 tunnel markers, 3 shelters, fog + glow', () => {
@@ -61,6 +62,50 @@ describe('breach mouths (owner 2026-08-26)', () => {
       // and the mouth itself is a black throat, not a lit hole in a box
       const throat = scene.getMeshByName(`tunnel_${tunnel.id}_throat`);
       expect(throat, `${tunnel.id} throat`).toBeTruthy();
+    }
+    engine.dispose();
+  });
+});
+
+describe('street lamps (owner 2026-08-27)', () => {
+  const lampPosts = (scene: Scene): [number, number][] =>
+    scene.meshes.filter((m) => /^post_\d+$/.test(m.name)).map((m) => [m.position.x, m.position.z]);
+
+  const distToStreet = (p: [number, number], s: { a: readonly [number, number]; b: readonly [number, number] }): number => {
+    const vx = s.b[0] - s.a[0];
+    const vz = s.b[1] - s.a[1];
+    const t = Math.min(1, Math.max(0, ((p[0] - s.a[0]) * vx + (p[1] - s.a[1]) * vz) / (vx * vx + vz * vz)));
+    return Math.hypot(p[0] - (s.a[0] + t * vx), p[1] - (s.a[1] + t * vz));
+  };
+
+  it('no lamp stands in a road — every post clears the painted strip', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    buildEnvironment(scene);
+    // strip half-width + the lamp head's own radius (0.45): a post any closer
+    // is planted in the road, which is what happened to the old [-2, -8]
+    const clearance = STREET_WIDTH / 2 + 0.45;
+    for (const post of lampPosts(scene)) {
+      for (const street of STREETS) {
+        expect(distToStreet(post, street), `lamp ${post} on a street`).toBeGreaterThan(clearance);
+      }
+    }
+    engine.dispose();
+  });
+
+  it('every approach is lit: each street carries lamps out toward its breach mouth', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    buildEnvironment(scene);
+    const posts = lampPosts(scene);
+    for (const street of STREETS) {
+      const len = Math.hypot(street.b[0] - street.a[0], street.b[1] - street.a[1]);
+      // lamps flanking this street in its outer half (mouth side of midpoint)
+      const outer = posts.filter((p) => {
+        if (distToStreet(p, street) > 4) return false;
+        return Math.hypot(p[0] - street.a[0], p[1] - street.a[1]) < len * 0.6;
+      });
+      expect(outer.length, `approach lamps near ${street.a}`).toBeGreaterThanOrEqual(2);
     }
     engine.dispose();
   });

@@ -24,6 +24,7 @@ import type { VisualDef, VisualResolver } from '../art/resolver.js';
 import { toV3, PALETTE } from '../scene/environment.js';
 import { CardLibrary, ReliefCardMeshes, updateSector, type FacingSector } from './card-set.js';
 import { PropCardLibrary } from './prop-cards.js';
+import { HeroModelLibrary, type HeroModelHandle } from './hero-models.js';
 import {
   CARD_ALPHA_CUTOFF,
   LEGACY_UNLIT_TINT,
@@ -133,12 +134,17 @@ interface BoundView {
   propUsingDamaged: boolean;
   propHeight: number;
   legacyProp: boolean;
+  /** Rigged 3D model standing in for the cards, once one is published for this
+   * character (see hero-models.ts). Undefined = never attempted, null = in
+   * flight or unavailable and the cards stay in charge. */
+  model?: HeroModelHandle | null;
 }
 
 export class MatchViewBinder {
   private views = new Map<string, BoundView>();
   private library: CardLibrary;
   private props: PropCardLibrary;
+  private heroModels: HeroModelLibrary;
   private reliefs: ReliefCardMeshes;
 
   constructor(
@@ -153,6 +159,7 @@ export class MatchViewBinder {
   ) {
     this.library = new CardLibrary(scene);
     this.props = new PropCardLibrary(scene);
+    this.heroModels = new HeroModelLibrary(scene, '/art/characters/models', CARD_RENDER_GROUP);
     this.reliefs = new ReliefCardMeshes(scene, this.library);
     scene.setRenderingAutoClearDepthStencil(CARD_XRAY_GROUP, false);
     scene.setRenderingAutoClearDepthStencil(CARD_RENDER_GROUP, false);
@@ -584,6 +591,10 @@ export class MatchViewBinder {
    * master materials/textures and prop cards share library textures — a dead
    * monster must never dispose them (that froze the render loop). */
   private releaseView(view: BoundView): void {
+    // rigged model owns its own meshes + animation groups: hand it back first,
+    // or a class change leaks a whole skinned character per swap
+    view.model?.dispose();
+    view.model = undefined;
     for (const m of view.root.getChildMeshes()) {
       this.shadows?.removeShadowCaster(m); // no-op for meshes never registered
       const mat = m.material;
@@ -751,7 +762,37 @@ export class MatchViewBinder {
       const dying = !alive && this.updateDeath(view, now);
       view.root.setEnabled(alive || dying);
 
-      if (view.cardCharacter && !view.legacyCard) {
+      // 3D model takeover (opt-in per character, see hero-models.ts). The model
+      // replaces the card stack hanging off `tilt`; hp bar, blob shadow and the
+      // hero lantern all parent to `root` and keep working untouched.
+      // undefined = never tried, null = in flight or unavailable (cards stay).
+      if (view.cardCharacter && view.model === undefined && this.heroModels.has(view.cardCharacter)) {
+        const target = view;
+        target.model = null; // claim the slot so sync() cannot queue a second load
+        // match the card's world height: characters are drawn oversized on
+        // purpose at this camera, so a 1.8m-correct model reads as a speck
+        void this.heroModels.attach(view.cardCharacter, view.root, view.cardHeight).then((handle) => {
+          target.model = handle;
+          if (handle) target.tilt?.setEnabled(false);
+        });
+      }
+
+      if (view.model) {
+        // Same signals the card state machine reads, mapped to rigged clips.
+        const moveAngle = this.facingAngle(view, pos, facingFallback);
+        const angle = aimPriority ? facingFallback ?? moveAngle : moveAngle;
+        if (angle !== null) view.model.setFacing(angle);
+        const sinceShot = view.punchStart > 0 ? now - view.punchStart : Infinity;
+        view.model.play(
+          !alive
+            ? 'death'
+            : sinceShot < READY_HOLD_S
+              ? 'shoot'
+              : view.bobWeight > 0.35
+                ? 'walk'
+                : 'idle',
+        );
+      } else if (view.cardCharacter && !view.legacyCard) {
         // Heroes face the cursor (R-30) — aim beats movement; monsters keep
         // movement-first with target fallback.
         const moveAngle = this.facingAngle(view, pos, facingFallback);

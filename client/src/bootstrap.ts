@@ -51,6 +51,9 @@ export class GameShell {
   private camPan = new Vector3(0, 0, 0);
   /** Per-hero last observed shot timestamp — detects fired shots for feedback. */
   private lastShotAt = new Map<string, number | null>();
+  /** Monster id -> type, kept across frames: 'monster_killed' carries no type
+   * and the monster is already gone from the snapshot by the time we react. */
+  private monsterTypeById = new Map<string, string>();
   private readonly canvas: HTMLCanvasElement;
   /** One-shot hint on the first wave: the mouse is the weapon. */
   private aimHintShown = false;
@@ -165,6 +168,11 @@ export class GameShell {
       this.scene.render();
     });
     window.addEventListener('resize', () => this.engine.resize());
+    // dev-only handle: lets the browser console (and automated checks) inspect
+    // the live scene — character scale, clip state, view wiring. Never in prod.
+    if (import.meta.env.DEV) {
+      (window as unknown as { scene: Scene }).scene = this.scene;
+    }
   }
 
   private setAuthority(a: Authority): void {
@@ -290,6 +298,7 @@ export class GameShell {
   }
 
   private reactToEvents(events: SimEvent[], snap: StateSnapshot): void {
+    for (const m of snap.monsters) this.monsterTypeById.set(m.id, m.type);
     for (const ev of events) {
       switch (ev.type) {
         case 'wave_complete':
@@ -316,9 +325,9 @@ export class GameShell {
           break;
         case 'monster_damaged': {
           this.binder.flash(ev['monster_id'] as string, snap.simElapsed);
-          this.audio.hit();
           const m = snap.monsters.find((mm) => mm.id === ev['monster_id']);
           const shooter = snap.heroes.find((h) => h.id === ev['by']);
+          this.audio.hit(shooter?.heroClass); // saw chops sound wet, bullets sharp
           if (m) this.vfx.spawn('hit-spark', toV3(m.pos, 1.1), { scale: 0.9, life: 0.22 });
           if (m && shooter) {
             this.vfx.tracer(toV3(shooter.pos, 0.9), toV3(m.pos, 0.9));
@@ -366,6 +375,7 @@ export class GameShell {
           if (slot === 'Q' || slot === 'E') {
             this.binder.cast(caster.id, snap.simElapsed, slot);
           }
+          this.audio.abilityCast(ev['ability'] as string);
           const aim = this.input.cursorGround;
           const dir = new Vector3(aim[0] - caster.pos[0], 0, aim[1] - caster.pos[1]);
           dir.normalize();
@@ -427,9 +437,12 @@ export class GameShell {
         case 'placeable_sold':
           this.audio.purchase();
           break;
-        case 'monster_killed':
-          this.audio.monsterDeath();
+        case 'monster_killed': {
+          const id = ev['monster_id'] as string;
+          this.audio.monsterDeath(this.monsterTypeById.get(id));
+          this.monsterTypeById.delete(id);
           break;
+        }
         case 'match_defeat':
           this.audio.stopMusic(0.6);
           this.audio.defeat();
@@ -473,7 +486,7 @@ export class GameShell {
         const range = HEROES[h.heroClass].basic.range;
         this.vfx.tracer(muzzle, toV3(h.pos, 1.0).add(dir.scale(range)));
       }
-      if (h.id === ownId) this.audio.shot();
+      if (h.id === ownId) this.audio.shot(h.heroClass);
     }
   }
 

@@ -24,7 +24,8 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { COLONY_MAP } from '@red-hollow/sim';
-import { breachMouth2D } from './street-geometry.js';
+import { breachMouth2D, STREETS, STREET_WIDTH } from './street-geometry.js';
+import { attachRooftopLandmark } from './rooftop-landmarks.js';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 
 export const PALETTE = {
@@ -876,7 +877,23 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     shelterMarkers.set(hs.id, markers);
 
     hotspotBlocks.set(hs.id, blocks);
-    occluderGroups.push([...blocks, ...markers]); // markers ghost with the building
+    const occluderGroup = [...blocks, ...markers];
+    occluderGroups.push(occluderGroup); // markers ghost with the building
+
+    // Saloon and Homestead identity comes from real GLB geometry on the top
+    // roof. Loading stays non-blocking so the colony still builds if an art
+    // file is absent; when it lands, it joins the same occlusion groups as the
+    // shelter and follows the tier jitter's exact centre + yaw.
+    void attachRooftopLandmark(scene, hs.id, {
+      x: cluster.topX,
+      y: cluster.topY + 0.02,
+      z: cluster.topZ,
+      yaw: cluster.topRot,
+    }).then((landmark) => {
+      if (!landmark) return;
+      blocks.push(...landmark.meshes);
+      occluderGroup.push(...landmark.meshes);
+    });
   }
 
   // Playfield clutter homes: built from the SIM's obstacle footprints so the
@@ -994,9 +1011,52 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   padRing.material = padMat;
 
   // Lantern posts along the routes: THE sourced light of the colony.
+  // ([-2, -8] is gone, owner 2026-08-27: it stood 0.24u off the south street's
+  // centre line, i.e. planted in the middle of the road. [2, 20] moved to the
+  // north street's shoulder for the same reason — its head overhung the strip.
+  // Anything added here must clear every street by more than STREET_WIDTH / 2
+  // plus the head radius; scene.test.ts pins that.)
   const lanternPosts: [number, number][] = [
-    [-6, 10], [7, 12], [-14, -2], [12, -4], [-2, -8], [18, 4], [-20, 4], [2, 20], [-10, -14], [10, -18],
+    [-6, 10], [7, 12], [-14, -2], [12, -4], [18, 4], [-20, 4], [2.9, 19], [-10, -14], [10, -18],
   ];
+  // Approach lighting (owner 2026-08-27): every breach street was dark from
+  // the muster point outward, so the stretch the monsters actually walk in on
+  // had no lanterns. Three per street across the outer half — spaced from the
+  // mouth inward, sides alternating — laid off the painted strip, never on it.
+  const APPROACH_T = [0.12, 0.3, 0.48]; // fraction of the street, mouth -> spawn
+  const APPROACH_OFFSET = STREET_WIDTH / 2 + 1.2; // clears the strip + the head
+  /** Keep a post out of the buildings and off its neighbours. */
+  const lampSiteFree = (x: number, z: number): boolean => {
+    for (const o of COLONY_MAP.obstacles) {
+      if (Math.abs(x - o.pos[0]) < o.halfExtents[0] + 1 && Math.abs(z - o.pos[1]) < o.halfExtents[1] + 1) return false;
+    }
+    for (const h of COLONY_MAP.hotspots) {
+      if (Math.abs(x - h.pos[0]) < h.halfExtents[0] + 1.5 && Math.abs(z - h.pos[1]) < h.halfExtents[1] + 1.5) return false;
+    }
+    return lanternPosts.every(([px, pz]) => Math.hypot(x - px, z - pz) >= 3.5);
+  };
+  for (const street of STREETS) {
+    const dx = street.b[0] - street.a[0];
+    const dz = street.b[1] - street.a[1];
+    const len = Math.hypot(dx, dz) || 1;
+    const [ux, uz] = [dx / len, dz / len];
+    APPROACH_T.forEach((t, k) => {
+      const cx = street.a[0] + ux * len * t;
+      const cz = street.a[1] + uz * len * t;
+      // first choice alternates down the street so the lamps zig-zag; the
+      // flip is the fallback when a home already owns that shoulder
+      const first = k % 2 === 0 ? -1 : 1;
+      for (const side of [first, -first]) {
+        // street normal in the sim plane
+        const x = cx + -uz * APPROACH_OFFSET * side;
+        const z = cz + ux * APPROACH_OFFSET * side;
+        if (lampSiteFree(x, z)) {
+          lanternPosts.push([x, z]);
+          break;
+        }
+      }
+    });
+  }
   const postMat = new StandardMaterial('mat_post', scene);
   postMat.diffuseColor = hex('#2e2018');
   // DEC-028: the lamp head is real geometry, not a painted card. The old
@@ -1038,6 +1098,27 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
   haloMat.emissiveColor = hex(PALETTE.lanternAmber).scale(0.5);
   haloMat.disableLighting = true;
   haloMat.alphaMode = 1; // additive halo (better than a flat plane — asset track)
+
+  // Ground pool. Every material here caps at 8 simultaneous lights and the
+  // rig already spends those on ambient/key/fill + the three shelter lights +
+  // the first two lanterns — Babylon takes the first 8 of `mesh.lightSources`
+  // in creation order, not the nearest 8, so lantern_2 and up light NOTHING.
+  // Without this decal the approach lamps read as lanterns floating over
+  // unlit dirt. A flat additive disc costs no light slot and pools on the
+  // street exactly where the point light would have. (Ground decals are the
+  // sanctioned use of painted art under DEC-028.)
+  const poolMat = new StandardMaterial('mat_lantern_pool', scene);
+  const poolTex = tryTexture(scene, '/art/vfx/glow-soft_v1_256.png');
+  if (poolTex) {
+    poolTex.hasAlpha = true;
+    poolMat.emissiveTexture = poolTex;
+    poolMat.opacityTexture = poolTex;
+  }
+  poolMat.diffuseColor = Color3.Black();
+  poolMat.emissiveColor = hex(PALETTE.lanternAmber).scale(0.3);
+  poolMat.disableLighting = true;
+  poolMat.alphaMode = 1;
+  poolMat.disableDepthWrite = true; // ground marker (see shelterRingMat note)
 
   // Head parts, relative to the post top (y = 3.4). Heights stack bottom-up.
   // Sized to roughly the footprint of the card it replaces (~1.5m of head on a
@@ -1087,6 +1168,11 @@ export function buildEnvironment(scene: Scene, opts: EnvironmentOptions = {}): E
     halo.billboardMode = 7; // BILLBOARDMODE_ALL
     halo.material = haloMat;
     halo.isPickable = false;
+    const pool = MeshBuilder.CreatePlane(`lamp_pool_${i}`, { size: 6.4 }, scene);
+    pool.rotation.x = Math.PI / 2;
+    pool.position.set(x, 0.06, z); // above the street strips (y 0.035)
+    pool.material = poolMat;
+    pool.isPickable = false;
     const light = new PointLight(`lantern_${i}`, new Vector3(x, LAMP_CORE_Y, z), scene);
     light.diffuse = hex(PALETTE.lanternAmber);
     light.intensity = 10;

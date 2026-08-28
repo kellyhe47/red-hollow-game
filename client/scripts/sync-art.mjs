@@ -117,6 +117,8 @@ const MANIFEST = [
   'props/homestead-hab-facade_v1_512.png',
   'props/homestead-hab-facade_v1_emissive.png',
   'props/lantern-post_v2_1024.png',
+  'props/models/rooftop-landmarks/saloon-communications-beacon_v1.glb',
+  'props/models/rooftop-landmarks/homestead-recycling-cistern_v1.glb',
   // in-world placement/range UI (asset-track drop #2)
   'ui/world/ghost-valid_v1_256.png',
   'ui/world/ghost-invalid_v1_256.png',
@@ -241,7 +243,7 @@ if (fs.existsSync(MODELS_SRC)) {
       const sp = path.join(dir, e.name);
       if (e.isDirectory()) {
         if (e.name !== 'input') walkModels(sp);
-      } else if (e.name.endsWith('.glb')) {
+      } else if (e.name.endsWith('.glb') || e.name === 'manifest.json') {
         const dp = path.join(DEST, path.relative(SRC, sp));
         fs.mkdirSync(path.dirname(dp), { recursive: true });
         if (!fs.existsSync(dp) || fs.statSync(dp).mtimeMs < fs.statSync(sp).mtimeMs) {

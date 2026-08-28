@@ -1,0 +1,11 @@
+{
+  "gunslinger": {
+    "file": "gunslinger/gunslinger_v1.glb",
+    "clips": {
+      "idle": "idle",
+      "walk": "walk",
+      "shoot": "shoot",
+      "death": "death"
+    }
+  }
+}

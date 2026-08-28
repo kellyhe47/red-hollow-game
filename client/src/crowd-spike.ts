@@ -28,19 +28,24 @@ import { VertexAnimationBaker } from '@babylonjs/core/BakedVertexAnimation/verte
 import { BakedVertexAnimationManager } from '@babylonjs/core/BakedVertexAnimation/bakedVertexAnimationManager';
 import { AnimationRange } from '@babylonjs/core/Animations/animationRange';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import '@babylonjs/core/Animations/animatable';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
+import { HeroModelLibrary } from './view/hero-models.js';
 import '@babylonjs/loaders/glTF';
 
 const DEFAULT_SRC = '/art/characters/models/_spike/character.glb';
 const CARD_TEX = '/art/characters/cards/gunslinger/front.png';
-const COUNTS = [25, 50, 100, 200, 400];
+const COUNTS = [1, 4, 25, 100, 400];
 const CAM_BETA = (26 * Math.PI) / 180;
 const CAM_RADIUS = 26;
-const HERO_H = 1.8;
+/** Cards stand 3.0 world units (resolver.ts) — characters are drawn
+ * oversized on purpose at this camera. The model must match. */
+const HERO_H = 3.0;
+const CARD_RENDER_GROUP = 2;
 
-type Mode = 'skinned' | 'vat' | 'cards';
+type Mode = 'hero' | 'vat' | 'cards';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const canvas = $('stage') as HTMLCanvasElement;
@@ -98,8 +103,9 @@ interface Loaded {
 
 let loaded: Loaded | null = null;
 let disposeCurrent: (() => void) | null = null;
-let mode: Mode = 'cards';
-let count = 100;
+let mode: Mode = 'hero';
+let count = 1;
+let viewMode = 'game rig';
 
 async function loadAsset(): Promise<Loaded | null> {
   const slash = src.lastIndexOf('/') + 1;
@@ -161,18 +167,31 @@ function buildCards(n: number): () => void {
   return () => { quad.dispose(); mat.dispose(); tex.dispose(); };
 }
 
-function buildSkinned(n: number, l: Loaded): () => void {
-  const clones: AbstractMesh[] = [];
-  slots(n).forEach((p, i) => {
-    const c = l.root.clone(`sk_${i}`, null, false);
-    if (!c) return;
-    c.setEnabled(true);
-    c.position.copyFrom(p);
-    c.scaling.setAll(l.scale);
-    clones.push(c);
-  });
-  for (const g of scene.animationGroups) g.play(true);
-  return () => { for (const c of clones) c.dispose(); for (const g of scene.animationGroups) g.stop(); };
+/**
+ * Exercises the PRODUCTION path (hero-models.ts): same scale rule, same
+ * self-lit material treatment, same render group the binder uses. This is the
+ * mode to judge "does the hero read in game", because nothing here is a
+ * harness-only approximation.
+ */
+async function buildHero(n: number): Promise<() => void> {
+  const lib = new HeroModelLibrary(scene, '/art/characters/models', CARD_RENDER_GROUP);
+  for (let i = 0; i < 60 && !lib.ready; i++) await new Promise((r) => setTimeout(r, 50));
+  const anchors: TransformNode[] = [];
+  const handles: Array<{ dispose(): void }> = [];
+  for (const p of slots(n)) {
+    const anchor = new TransformNode(`heroanchor_${anchors.length}`, scene);
+    anchor.position.copyFrom(p);
+    anchors.push(anchor);
+    const h = await lib.attach('gunslinger', anchor, HERO_H);
+    if (h) {
+      h.play(n === 1 ? 'idle' : 'walk');
+      handles.push(h);
+    }
+  }
+  return () => {
+    for (const h of handles) h.dispose();
+    for (const a of anchors) a.dispose();
+  };
 }
 
 async function buildVat(n: number, l: Loaded): Promise<() => void> {
@@ -221,8 +240,8 @@ async function rebuild(): Promise<void> {
   status.textContent = '';
   try {
     if (mode === 'cards') disposeCurrent = buildCards(count);
+    else if (mode === 'hero') disposeCurrent = await buildHero(count);
     else if (!loaded) throw new Error('no model loaded — cards only');
-    else if (mode === 'skinned') disposeCurrent = buildSkinned(count, loaded);
     else disposeCurrent = await buildVat(count, loaded);
     status.textContent = `${mode} × ${count}`;
   } catch (err) {
@@ -277,9 +296,25 @@ async function main(): Promise<void> {
     row(assetDl, 'src', 'none');
   }
 
-  toggles($('modes'), ['cards', 'skinned', 'vat'], () => mode, (v) => { mode = v as Mode; });
+  toggles($('modes'), ['hero', 'cards', 'vat'], () => mode, (v) => { mode = v as Mode; });
+  // 'game rig' is the honest answer to "how big does this read in play".
+  // 'inspect' exists only to judge the model itself — it is NOT how it looks
+  // in game, so never draw conclusions about readability from it.
+  toggles($('views'), ['game rig', 'inspect'], () => viewMode, (v) => {
+    viewMode = v;
+    if (v === 'inspect') {
+      camera.radius = 5.5;
+      camera.beta = (68 * Math.PI) / 180;
+      camera.setTarget(new Vector3(0, HERO_H * 0.5, 0));
+    } else {
+      camera.radius = CAM_RADIUS;
+      camera.beta = CAM_BETA;
+      camera.setTarget(Vector3.Zero());
+    }
+  });
   toggles($('counts'), COUNTS.map(String), () => String(count), (v) => { count = Number(v); });
   await rebuild();
+  engine.resize(); // canvas is laid out after the panel fills in
 
   const perf = $('perf');
   let acc = 0;

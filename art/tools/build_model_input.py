@@ -41,6 +41,16 @@ def prep(src: Path, dest_stem: Path) -> None:
     white.alpha_composite(canvas)
     white.convert("RGB").save(dest_stem.with_name(dest_stem.name + "_white.png"))
 
+    # Tripo's multi-view slots are Front/Left/Right/Back at 90 degrees. We only
+    # have one three-quarter view, so mirror it to stand in for the far side —
+    # approximate, but better than leaving a slot empty (which blocks Generate).
+    if dest_stem.name == "threequarter":
+        mirrored = canvas.transpose(Image.FLIP_LEFT_RIGHT)
+        mirrored.save(dest_stem.with_name("threequarter_mirror.png"))
+        w2 = Image.new("RGBA", (SIZE, SIZE), (255, 255, 255, 255))
+        w2.alpha_composite(mirrored)
+        w2.convert("RGB").save(dest_stem.with_name("threequarter_mirror_white.png"))
+
     print(f"{dest_stem.name}: bbox={bbox} subject={sub.width}x{sub.height}")
 
 

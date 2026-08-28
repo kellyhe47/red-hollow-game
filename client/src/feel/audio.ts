@@ -31,6 +31,8 @@ export class FeelAudio {
   private handle: ThemeHandle | null = null;
   private schedulerId: ReturnType<typeof setInterval> | null = null;
   private lastGrowlAt = 0;
+  private lastHitAt = 0;
+  private lastDeathAt = 0;
 
   private ensure(): AudioContext | null {
     if (this.ctx) return this.ctx;
@@ -387,13 +389,188 @@ export class FeelAudio {
     this.pluck(392, 0.22, -0.18, 0.35); // G4 with a downward bend — saloon-door string
   }
 
-  hit(): void {
-    this.pluck(180 + Math.random() * 60, 0.08, -0.3, 0.22);
+  // ---- weapon-specific attack SFX -----------------------------------------
+  //
+  // Owner request (2026-08-27): each kit should *sound* like its weapon, not
+  // like the same synth pluck retuned. Three voices, built from the same
+  // primitives (transient noise crack, pitched body, tail):
+  //   gunslinger — revolver: tight bright crack, quick low body, dry slap
+  //   rancher    — scattergun: wider/darker blast, longer boom, shell rattle
+  //   sawbones   — bone saw: no report at all; steel whoosh + wet chunk
+
+  /** Band-limited noise burst — the transient half of every weapon voice. */
+  private noiseHit(
+    t: number,
+    opts: {
+      duration: number;
+      gain: number;
+      type: BiquadFilterType;
+      freq: number;
+      sweepTo?: number;
+      q?: number;
+      attack?: number;
+    },
+  ): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const n = this.noiseSource(ctx, Math.max(0.05, opts.duration));
+    const f = ctx.createBiquadFilter();
+    f.type = opts.type;
+    f.frequency.setValueAtTime(opts.freq, t);
+    if (opts.sweepTo !== undefined) {
+      f.frequency.exponentialRampToValueAtTime(opts.sweepTo, t + opts.duration);
+    }
+    if (opts.q !== undefined) f.Q.value = opts.q;
+    const g = ctx.createGain();
+    const atk = opts.attack ?? 0.002;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(opts.gain, t + atk);
+    g.gain.exponentialRampToValueAtTime(0.001, t + opts.duration);
+    n.connect(f).connect(g).connect(this.master);
+    n.start(t);
+    n.stop(t + opts.duration + 0.02);
   }
 
-  /** Basic-attack report — low, short, quieter than the hit chirp. */
-  shot(): void {
-    this.pluck(110 + Math.random() * 25, 0.06, -0.4, 0.14);
+  /** Pitched body — the "thump" under a gunshot or the meat under a cleave. */
+  private body(
+    t: number,
+    from: number,
+    to: number,
+    duration: number,
+    gain: number,
+    type: OscillatorType = 'sine',
+  ): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + duration);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + duration + 0.02);
+  }
+
+  /** Ringing metal — saw teeth, spur jingle. Two detuned partials, short. */
+  private metal(t: number, freq: number, duration: number, gain: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = freq;
+    bp.Q.value = 12;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    bp.connect(g).connect(this.master);
+    for (const mult of [1, 1.48]) {
+      const o = ctx.createOscillator();
+      o.type = 'square';
+      o.frequency.value = freq * mult;
+      o.connect(bp);
+      o.start(t);
+      o.stop(t + duration + 0.02);
+    }
+  }
+
+  /** Revolver report: bright crack over a fast low body, plus a dry slap. */
+  private revolver(t: number, power = 1): void {
+    this.noiseHit(t, { duration: 0.055 * power, gain: 0.3 * power, type: 'highpass', freq: 2400 });
+    this.body(t, 240, 60, 0.1 * power, 0.26 * power);
+    this.noiseHit(t + 0.02, { duration: 0.22 * power, gain: 0.07 * power, type: 'lowpass', freq: 1100, attack: 0.01 });
+  }
+
+  /** Scattergun blast: wider, darker, longer boom than the revolver. */
+  private scattergun(t: number): void {
+    this.noiseHit(t, { duration: 0.14, gain: 0.28, type: 'bandpass', freq: 1500, sweepTo: 500, q: 0.7 });
+    this.body(t, 170, 42, 0.2, 0.28);
+    this.noiseHit(t + 0.03, { duration: 0.34, gain: 0.06, type: 'lowpass', freq: 700, attack: 0.02 });
+    // shell rattle a beat after the blast
+    this.noiseHit(t + 0.16, { duration: 0.06, gain: 0.035, type: 'highpass', freq: 4200 });
+  }
+
+  /** Bone saw cleave: steel whoosh through the air, then a wet chunk. */
+  private sawCleave(t: number, power = 1): void {
+    // whoosh — noise swept up then down, like a blade passing the ear
+    this.noiseHit(t, { duration: 0.13, gain: 0.16 * power, type: 'bandpass', freq: 420, sweepTo: 1900, q: 1.4, attack: 0.05 });
+    // teeth ring on the swing
+    this.metal(t + 0.02, 1180 + Math.random() * 90, 0.09, 0.05 * power);
+    // impact: wet, low, no crack
+    this.noiseHit(t + 0.11, { duration: 0.12, gain: 0.18 * power, type: 'lowpass', freq: 900, sweepTo: 260 });
+    this.body(t + 0.11, 150, 48, 0.16 * power, 0.22 * power);
+  }
+
+  /** Impact heard when a monster takes damage — flavoured by what hit it.
+   * Same-frame multi-hits (whirl, rancher cone) collapse into one impact so
+   * the bus doesn't clip. */
+  hit(byClass?: string): void {
+    const ctx = this.ensure();
+    if (!ctx || !this.master) return;
+    const now = performance.now();
+    if (now - this.lastHitAt < 35) return;
+    this.lastHitAt = now;
+    const t = ctx.currentTime;
+    if (byClass === 'sawbones') {
+      // meaty chop, no metallic ping
+      this.noiseHit(t, { duration: 0.1, gain: 0.14, type: 'lowpass', freq: 800, sweepTo: 240 });
+      this.body(t, 170 + Math.random() * 40, 55, 0.12, 0.14);
+    } else {
+      // bullet impact: short spatter tick over a small thud
+      this.noiseHit(t, { duration: 0.05, gain: 0.12, type: 'bandpass', freq: 2600 + Math.random() * 700, q: 2 });
+      this.body(t, 200 + Math.random() * 60, 90, 0.07, 0.1);
+    }
+  }
+
+  /** Own hero's basic attack — the weapon voice for their kit. */
+  shot(heroClass?: string): void {
+    const ctx = this.ensure();
+    if (!ctx || !this.master) return;
+    const t = ctx.currentTime;
+    if (heroClass === 'sawbones') this.sawCleave(t);
+    else if (heroClass === 'rancher') this.scattergun(t);
+    else this.revolver(t);
+  }
+
+  /** Ability cast — same weapon vocabulary, scaled to the ability. */
+  abilityCast(ability: string): void {
+    const ctx = this.ensure();
+    if (!ctx || !this.master) return;
+    const t = ctx.currentTime;
+    switch (ability) {
+      case 'fan_the_hammer':
+        // six fast revolver cracks, each a touch quieter
+        for (let i = 0; i < 6; i++) this.revolver(t + i * 0.075, 0.8 - i * 0.05);
+        break;
+      case 'deadeye':
+        // charged single round: click, then a big report with a long tail
+        this.metal(t, 900, 0.05, 0.05);
+        this.revolver(t + 0.09, 1.35);
+        this.noiseHit(t + 0.12, { duration: 0.6, gain: 0.05, type: 'lowpass', freq: 600, attack: 0.03 });
+        break;
+      case 'whirl':
+        // a full spin of the saw — three overlapping cleaves
+        for (let i = 0; i < 3; i++) this.sawCleave(t + i * 0.09, 1.1);
+        break;
+      case 'bulwark':
+        // bracing behind steel: dull clang settling into a hum
+        this.metal(t, 320, 0.35, 0.09);
+        this.body(t, 110, 82, 0.5, 0.12, 'triangle');
+        break;
+      case 'lasso':
+        // rope whip through the air
+        this.noiseHit(t, { duration: 0.22, gain: 0.14, type: 'bandpass', freq: 900, sweepTo: 2600, q: 1.2, attack: 0.08 });
+        break;
+      case 'stampede':
+        // charge: hoof-thud rumble under a dirt scrape
+        this.body(t, 90, 40, 0.35, 0.26);
+        this.noiseHit(t, { duration: 0.4, gain: 0.12, type: 'lowpass', freq: 1200, sweepTo: 400, attack: 0.04 });
+        break;
+      default:
+        break;
+    }
   }
 
   /** Monster swings/spits at something. Rate-limited — packs attack in sync. */
@@ -449,35 +626,78 @@ export class FeelAudio {
     }
   }
 
-  /** Monster dies — squelchy descending croak + noise burst. */
-  monsterDeath(): void {
+  /** Monster dies (owner request, 2026-08-27 — the old croak read as one
+   * generic "blorp" for every kill). Rebuilt as a three-part carcass:
+   *   1. rupture  — wet band-passed noise collapsing downward
+   *   2. voice    — the creature's last breath, its own pitch per species
+   *   3. flop     — the body meeting the floor a beat later, plus grit
+   * Each species tunes those three; the pitch jitters so a wave of kills
+   * doesn't fire the identical sound six times. */
+  monsterDeath(monsterType?: string): void {
     const ctx = this.ensure();
     if (!ctx || !this.master) return;
+    // Voice-steal: stacked deaths collapse, except the behemoth — its death is
+    // an event and should always land.
+    const now = performance.now();
+    if (monsterType !== 'bull_behemoth') {
+      if (now - this.lastDeathAt < 45) return;
+      this.lastDeathAt = now;
+    }
     const t = ctx.currentTime;
-    const o = ctx.createOscillator();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(200 + Math.random() * 60, t);
-    o.frequency.exponentialRampToValueAtTime(45, t + 0.32);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(1200, t);
-    lp.frequency.exponentialRampToValueAtTime(200, t + 0.32);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.2, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-    o.connect(lp).connect(g).connect(this.master);
-    o.start(t);
-    o.stop(t + 0.36);
-    const n = this.noiseSource(ctx, 0.15);
-    const nlp = ctx.createBiquadFilter();
-    nlp.type = 'lowpass';
-    nlp.frequency.value = 700;
-    const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.1, t);
-    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-    n.connect(nlp).connect(ng).connect(this.master);
-    n.start(t);
-    n.stop(t + 0.2);
+    const jitter = 0.9 + Math.random() * 0.2;
+
+    switch (monsterType) {
+      case 'bull_behemoth': {
+        // Huge: a long bellow sagging into a floor-shaking collapse.
+        this.body(t, 150 * jitter, 34, 0.75, 0.3, 'sawtooth');
+        this.body(t + 0.02, 75 * jitter, 22, 0.8, 0.22);
+        this.noiseHit(t, { duration: 0.5, gain: 0.2, type: 'lowpass', freq: 1400, sweepTo: 180 });
+        // the fall — two impacts, knees then bulk
+        this.thump(ctx, this.master, t + 0.42, 0.34);
+        this.thump(ctx, this.master, t + 0.62, 0.5);
+        this.noiseHit(t + 0.62, { duration: 0.45, gain: 0.14, type: 'lowpass', freq: 500, attack: 0.01 });
+        break;
+      }
+      case 'spitter': {
+        // Wettest death: the sac ruptures and hisses out.
+        this.noiseHit(t, { duration: 0.16, gain: 0.22, type: 'bandpass', freq: 1700 * jitter, sweepTo: 320, q: 1.1 });
+        this.body(t, 400 * jitter, 90, 0.2, 0.16, 'square');
+        // acid fizz draining away
+        this.noiseHit(t + 0.13, { duration: 0.55, gain: 0.09, type: 'highpass', freq: 3600, attack: 0.03 });
+        this.noiseHit(t + 0.26, { duration: 0.2, gain: 0.09, type: 'lowpass', freq: 520 });
+        break;
+      }
+      case 'ravager': {
+        // Fast and sharp: a clipped snarl that breaks mid-cry.
+        this.noiseHit(t, { duration: 0.07, gain: 0.16, type: 'highpass', freq: 2200 });
+        this.body(t, 620 * jitter, 130, 0.18, 0.2, 'sawtooth');
+        this.body(t + 0.01, 310 * jitter, 70, 0.22, 0.14, 'square');
+        // carapace snap, then the body skidding
+        this.metal(t + 0.16, 820 * jitter, 0.07, 0.06);
+        this.noiseHit(t + 0.2, { duration: 0.22, gain: 0.1, type: 'bandpass', freq: 1100, sweepTo: 380, q: 0.8 });
+        break;
+      }
+      case 'burrower': {
+        // Dry: no wet burst — it crumbles and sinks back into the dirt.
+        this.noiseHit(t, { duration: 0.3, gain: 0.18, type: 'bandpass', freq: 900 * jitter, sweepTo: 200, q: 0.6, attack: 0.01 });
+        this.body(t, 190 * jitter, 40, 0.28, 0.14, 'triangle');
+        // grit sifting down after it
+        this.noiseHit(t + 0.22, { duration: 0.5, gain: 0.07, type: 'highpass', freq: 2600, attack: 0.06 });
+        this.thump(ctx, this.master, t + 0.24, 0.18);
+        break;
+      }
+      default: {
+        // shambler and anything new: the baseline carcass drop.
+        this.noiseHit(t, { duration: 0.13, gain: 0.2, type: 'bandpass', freq: 1300 * jitter, sweepTo: 260, q: 1 });
+        this.body(t, 260 * jitter, 62, 0.26, 0.18, 'sawtooth');
+        // last breath escaping
+        this.noiseHit(t + 0.1, { duration: 0.3, gain: 0.07, type: 'bandpass', freq: 700, sweepTo: 380, q: 2, attack: 0.05 });
+        // body hits the floor
+        this.thump(ctx, this.master, t + 0.28, 0.24);
+        this.noiseHit(t + 0.28, { duration: 0.22, gain: 0.09, type: 'lowpass', freq: 620 });
+        break;
+      }
+    }
   }
 
   purchase(): void {
