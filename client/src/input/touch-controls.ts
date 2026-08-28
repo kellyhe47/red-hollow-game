@@ -6,9 +6,10 @@
 // The shape is twin-stick, because that is what the sim already wants: a move
 // vector, an aim vector and a "basic held" flag.
 //   · left thumb  — floating move stick (pans the camera during planning,
-//                   drives the hero during combat)
-//   · right thumb — TAP to shoot at the spot you touched, or hold and drag to
-//                   aim continuously; releasing stops the fire
+//                   drives the hero during combat). It also sets the HEADING.
+//   · right thumb — attack. Tap to swing/shoot once, hold to keep attacking.
+//                   It carries no direction of its own: the shot goes wherever
+//                   the hero is already facing.
 //   · buttons     — Q, E and the menu, sized to the 44px touch target minimum
 //
 // Both sticks are FLOATING: the base is placed wherever the thumb lands inside
@@ -17,12 +18,13 @@
 // the pointer while a stick is engaged, so taps still reach the canvas — that
 // matters in planning, where a tap on the ground is how a building is placed.
 //
-// The aim side is deliberately TWO controls in one. A tap is read as "shoot
-// there": the touch point is projected onto the ground and becomes the aim, so
-// a player can just poke the monster they want dead. Only once the thumb slides
-// past the dead zone does it become a stick, at which point the DIRECTION of
-// the deflection takes over. Taps outside both zones reach the canvas and are
-// handled the same way by InputController, so the whole screen shoots.
+// The attack side carries NO aim. Steering and shooting are split across the
+// two thumbs — left points the hero, right pulls the trigger — because a thumb
+// cannot hover: making the right side aim as well would force the player to
+// tap somewhere other than the control they mean to press, and to choose a
+// direction and fire in a single gesture. Facing comes from the move stick and
+// persists when it is released, so you can stop and still shoot where you were
+// looking.
 
 import type { InputController } from './input.js';
 
@@ -49,16 +51,16 @@ interface Stick {
   pointerId: number | null;
   origin: [number, number];
   value: [number, number];
-  /** Set once the thumb clears the dead zone: this press is a stick, not a tap. */
-  dragged: boolean;
 }
 
 export class TouchControls {
   readonly root: HTMLElement;
   private readonly move: Stick;
-  private readonly aim: Stick;
+  private readonly fire: HTMLElement;
   private readonly actions: HTMLElement;
   private phase: TouchPhase = 'off';
+  /** Thumb currently holding the attack zone, if any. */
+  private firePointer: number | null = null;
 
   constructor(
     private readonly host: HTMLElement,
@@ -70,7 +72,7 @@ export class TouchControls {
     this.root.style.display = 'none';
 
     this.move = this.buildStick('move');
-    this.aim = this.buildStick('aim');
+    this.fire = this.buildFireZone();
 
     this.actions = document.createElement('div');
     this.actions.className = 'touch-actions';
@@ -89,7 +91,7 @@ export class TouchControls {
       this.onMenu();
     });
 
-    this.root.append(this.move.root, this.aim.root, this.actions, menu);
+    this.root.append(this.move.root, this.fire, this.actions, menu);
     this.host.appendChild(this.root);
 
     // The wave-1 controls card in screens.ts teaches "W A S D to move / Q, E
@@ -100,8 +102,8 @@ export class TouchControls {
     if (howTo) {
       howTo.innerHTML =
         '<div class="howto-title">how to play</div>' +
-        '<div><b>left thumb</b> to move</div>' +
-        '<div><b>right thumb</b> to aim and fire</div>' +
+        '<div><b>left thumb</b> to move and turn</div>' +
+        '<div><b>tap right</b> to attack that way</div>' +
         '<div><b>Q</b> / <b>E</b> buttons for specials</div>';
     }
   }
@@ -115,7 +117,12 @@ export class TouchControls {
     this.root.style.display = phase === 'off' ? 'none' : '';
     this.root.classList.toggle('is-planning', phase === 'planning');
     this.root.classList.toggle('is-combat', phase === 'combat');
-    if (phase !== 'combat') this.release(this.aim);
+    if (phase !== 'combat') {
+      // Never leave the trigger stuck down across a phase change.
+      this.input.setVirtualFire(false);
+      this.fire.classList.remove('pressed');
+      this.firePointer = null;
+    }
     if (phase === 'off') this.release(this.move);
   }
 
@@ -142,7 +149,7 @@ export class TouchControls {
     return b;
   }
 
-  private buildStick(kind: 'move' | 'aim'): Stick {
+  private buildStick(kind: 'move'): Stick {
     const root = document.createElement('div');
     root.className = `touch-zone touch-zone-${kind}`;
     const base = document.createElement('div');
@@ -152,29 +159,13 @@ export class TouchControls {
     base.appendChild(knob);
     root.appendChild(base);
 
-    const stick: Stick = {
-      root,
-      base,
-      knob,
-      pointerId: null,
-      origin: [0, 0],
-      value: [0, 0],
-      dragged: false,
-    };
+    const stick: Stick = { root, base, knob, pointerId: null, origin: [0, 0], value: [0, 0] };
 
     root.addEventListener('pointerdown', (e) => {
       if (stick.pointerId !== null) return; // one thumb per stick
       e.preventDefault();
       stick.pointerId = e.pointerId;
       stick.origin = [e.clientX, e.clientY];
-      stick.dragged = false;
-      if (kind === 'aim') {
-        // Treat the press as a shot at that spot straight away. If the thumb
-        // goes on to drag, the stick direction takes over below; if it does
-        // not, this WAS the whole input and the latch fires it.
-        this.input.aimAtScreenPoint(e.clientX, e.clientY);
-        this.input.tapFire();
-      }
       const r = root.getBoundingClientRect();
       base.style.left = `${e.clientX - r.left}px`;
       base.style.top = `${e.clientY - r.top}px`;
@@ -187,7 +178,7 @@ export class TouchControls {
       } catch {
         /* not capturable — fall back to zone-local tracking */
       }
-      this.apply(kind, stick, 0, 0, true);
+      this.apply(stick, 0, 0);
     });
 
     root.addEventListener('pointermove', (e) => {
@@ -200,17 +191,13 @@ export class TouchControls {
       const nx = len > 0 ? (dx / len) * clamped : 0;
       const ny = len > 0 ? (dy / len) * clamped : 0;
       knob.style.transform = `translate(-50%, -50%) translate(${nx}px, ${ny}px)`;
-      this.apply(kind, stick, nx / STICK_RADIUS, ny / STICK_RADIUS, false);
+      this.apply(stick, nx / STICK_RADIUS, ny / STICK_RADIUS);
     });
 
     const up = (e: PointerEvent): void => {
       if (stick.pointerId !== e.pointerId) return;
       this.release(stick);
-      if (kind === 'move') this.input.setVirtualMove(0, 0);
-      else {
-        this.input.parkAim();
-        this.input.setVirtualFire(false);
-      }
+      this.input.setVirtualMove(0, 0);
     };
     root.addEventListener('pointerup', up);
     root.addEventListener('pointercancel', up);
@@ -219,27 +206,55 @@ export class TouchControls {
     return stick;
   }
 
-  private apply(kind: 'move' | 'aim', stick: Stick, x: number, y: number, fresh: boolean): void {
-    const mag = Math.hypot(x, y);
-    const live = mag >= DEAD_ZONE;
+  /**
+   * The attack zone: the whole bottom-right quadrant, with a visible pad so it
+   * is discoverable. Tap to attack once, hold to keep attacking. It reports no
+   * direction at all — the shot follows the hero's heading, which the move
+   * stick owns.
+   */
+  private buildFireZone(): HTMLElement {
+    const zone = document.createElement('div');
+    zone.className = 'touch-zone touch-zone-fire';
+    zone.setAttribute('aria-label', 'Attack');
+    const pad = document.createElement('div');
+    pad.className = 'touch-fire-pad';
+    pad.textContent = 'ATTACK';
+    zone.appendChild(pad);
+
+    zone.addEventListener('pointerdown', (e) => {
+      if (this.firePointer !== null) return;
+      e.preventDefault();
+      this.firePointer = e.pointerId;
+      zone.classList.add('pressed');
+      // Latch as well as hold: a tap released inside a single frame would
+      // otherwise never be sampled, and "tap does nothing" reads as broken.
+      this.input.tapFire();
+      this.input.setVirtualFire(true);
+      try {
+        zone.setPointerCapture(e.pointerId);
+      } catch {
+        /* not capturable — zone-local events still cover the press */
+      }
+    });
+
+    const up = (e: PointerEvent): void => {
+      if (this.firePointer !== e.pointerId) return;
+      this.firePointer = null;
+      zone.classList.remove('pressed');
+      this.input.setVirtualFire(false);
+    };
+    zone.addEventListener('pointerup', up);
+    zone.addEventListener('pointercancel', up);
+    zone.addEventListener('lostpointercapture', up);
+
+    return zone;
+  }
+
+  private apply(stick: Stick, x: number, y: number): void {
+    const live = Math.hypot(x, y) >= DEAD_ZONE;
     stick.value = live ? [x, y] : [0, 0];
-    if (kind === 'move') {
-      // Screen down is +y in CSS but -y in sim coordinates (W is up-screen).
-      this.input.setVirtualMove(live ? x : 0, live ? -y : 0);
-      return;
-    }
-    // Holding fires for as long as the thumb is down, however it got there.
-    this.input.setVirtualFire(true);
-    if (live) {
-      // Past the dead zone this is a stick: the DIRECTION of deflection wins
-      // over the point that was originally tapped.
-      stick.dragged = true;
-      this.input.setVirtualAim([x, -y]);
-    } else if (fresh) {
-      // Still a tap. Clear the stick so the aim falls through to the ground
-      // point the press just set (see the pointerdown handler).
-      this.input.setVirtualAim(null);
-    }
+    // Screen down is +y in CSS but -y in sim coordinates (W is up-screen).
+    this.input.setVirtualMove(live ? x : 0, live ? -y : 0);
   }
 
   private release(stick: Stick): void {

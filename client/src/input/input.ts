@@ -5,15 +5,15 @@
 // ignores basicHeld outside combat.
 //
 // Touch devices have none of those inputs, so the same controller also accepts
-// a VIRTUAL layer written by TouchControls (setVirtualMove / setVirtualAim /
-// setVirtualFire / pressVirtual). Virtual state is merged on read rather than
-// replacing the keyboard path, so a hybrid device (a laptop with a touchscreen)
-// keeps both working.
+// a VIRTUAL layer written by TouchControls (setVirtualMove / setVirtualFire /
+// pressVirtual). Virtual state is merged on read rather than replacing the
+// keyboard path, so a hybrid device (a laptop with a touchscreen) keeps both
+// working.
 //
-// TAP TO SHOOT: on touch there is no resting cursor, so a tap has to carry both
-// halves of a mouse click — where to aim and the trigger. Any tap on the world
-// (or in the aim zone) points the hero at that ground spot and fires; the aim
-// stick only overrides while a thumb is actually deflecting it.
+// Touch carries no aim of its own. The left thumb steers and that heading is
+// what the hero shoots along (see GameShell.aimVector); the right thumb is a
+// bare trigger. So cursorGround stays a MOUSE concept — on touch it is only
+// used by the planning phase, where a tap on the ground is a placement.
 
 import '@babylonjs/core/Culling/ray'; // side-effect: enables scene.createPickingRay
 import { Scene } from '@babylonjs/core/scene';
@@ -30,14 +30,11 @@ export class InputController {
   private keys = new Set<string>();
   /** Cursor projected onto the ground plane, in sim coordinates. */
   private pointerGround: [number, number] = [0, 0];
-  /** Aim-stick direction (sim coords, roughly unit length) or null when the
-   * thumb is off the stick. Touch only. */
-  private virtualAim: [number, number] | null = null;
   private virtualMove: [number, number] = [0, 0];
   private virtualFire = false;
-  /** Hero position, pushed in each frame so the aim stick can be resolved to a
-   * ground point the way a mouse cursor already is. */
-  private heroPos: [number, number] = [0, 0];
+  /** True once the on-screen controls are mounted: taps on the world must not
+   * pull the trigger, because attacking has its own zone. */
+  private touchMode = false;
   private qEdge = false;
   private eEdge = false;
   private nEdge = false;
@@ -78,7 +75,10 @@ export class InputController {
     });
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return; // left only; right stays free
-      this.mouseHeld = true;
+      // Mouse only. On touch, attacking has its own zone: a finger resting on
+      // the world is a placement or a look, and holding mouseHeld here would
+      // make the hero fire for as long as it stayed down.
+      if (!this.touchMode) this.mouseHeld = true;
       const p = this.projectToGround(e.offsetX, e.offsetY);
       if (p) {
         this.clickEdge = p;
@@ -87,7 +87,7 @@ export class InputController {
         // on a phone is the origin. The press IS the aim.
         this.pointerGround = p;
       }
-      this.tapFire();
+      if (!this.touchMode) this.tapFire();
     });
     // release is watched on window, not the canvas: letting go over the HUD (or
     // off-window) must never leave the hero firing forever.
@@ -101,50 +101,17 @@ export class InputController {
     });
   }
 
-  /** Where the hero is this frame; the aim stick is resolved relative to it. */
-  setHeroPos(pos: readonly [number, number]): void {
-    this.heroPos = [pos[0], pos[1]];
+  /** Called once when the on-screen controls mount. */
+  setTouchMode(on: boolean): void {
+    this.touchMode = on;
   }
 
   setVirtualMove(x: number, y: number): void {
     this.virtualMove = [x, y];
   }
 
-  /** `null` parks the stick and leaves the hero facing wherever it last aimed,
-   * which is what a player expects when they lift a thumb mid-fight. */
-  setVirtualAim(dir: [number, number] | null): void {
-    this.virtualAim = dir;
-  }
-
   setVirtualFire(held: boolean): void {
     this.virtualFire = held;
-  }
-
-  /**
-   * Point the hero at a screen position — a tap target rather than a stick
-   * direction. Returns false if the ray misses the ground plane (a tap on the
-   * cavern ceiling), in which case the previous aim stands.
-   */
-  aimAtScreenPoint(clientX: number, clientY: number): boolean {
-    const rect = this.canvas?.getBoundingClientRect();
-    if (!rect) return false;
-    const p = this.projectToGround(clientX - rect.left, clientY - rect.top);
-    if (!p) return false;
-    this.pointerGround = p;
-    return true;
-  }
-
-  /**
-   * Freeze wherever the hero is currently aiming as an absolute ground point
-   * and let go of the stick.
-   *
-   * Without this, releasing the aim stick drops back to the last TAP target,
-   * so the hero would visibly snap round to a spot the player had already
-   * aimed away from. Called on stick release.
-   */
-  parkAim(): void {
-    this.pointerGround = this.cursorGround;
-    this.virtualAim = null;
   }
 
   /**
@@ -167,19 +134,11 @@ export class InputController {
     if (k === 'esc') this.escEdge = true;
   }
 
-  /** Cursor projected onto the ground plane, in sim coordinates. On touch the
-   * aim stick stands in for the cursor: the callers all read this as a POINT
-   * and subtract the hero position to get an aim vector, so a stick direction
-   * is published as a point a fixed distance out along that direction. */
+  /** Cursor projected onto the ground plane, in sim coordinates. Driven by
+   * pointermove on a mouse and by the tap itself on touch, where no move event
+   * precedes the press. */
   get cursorGround(): [number, number] {
-    const dir = this.virtualAim;
-    if (!dir) return this.pointerGround;
-    const len = Math.hypot(dir[0], dir[1]) || 1;
-    const REACH = 10; // past every ability range, so only the angle matters
-    return [
-      this.heroPos[0] + (dir[0] / len) * REACH,
-      this.heroPos[1] + (dir[1] / len) * REACH,
-    ];
+    return this.pointerGround;
   }
 
   private projectToGround(x: number, y: number): [number, number] | null {

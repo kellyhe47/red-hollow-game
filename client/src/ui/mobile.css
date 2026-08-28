@@ -225,14 +225,43 @@ html, body {
 /* Deliberately transparent and only as tall as a thumb reaches: everything
    above stays tappable, which is what keeps ground placement working. */
 .touch-zone-move { left: 0; width: 46%; height: 46%; }
-.touch-zone-aim  { right: 0; width: 46%; height: 46%; }
+.touch-zone-fire { right: 0; width: 46%; height: 46%; }
 
-/* Planning parks the hero and turns left-click into the placement UI, so the
-   aim stick must not be in front of the map. The move stick stays: it pans
-   the camera. It also lifts clear of the shop bar. */
-.touch-layer.is-planning .touch-zone-aim,
+/* The attack pad. The zone is the whole quadrant so the press is forgiving,
+   but something has to be VISIBLE or nobody knows the quadrant is a button. */
+.touch-fire-pad {
+  position: absolute;
+  right: calc(26px + var(--safe-r)); bottom: calc(26px + var(--safe-b));
+  width: 108px; height: 108px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-family: inherit; font-size: 11px; letter-spacing: 0.2em;
+  color: var(--parchment);
+  border: 1px solid var(--sienna);
+  background: radial-gradient(circle at 42% 34%, rgba(62, 34, 16, 0.7), rgba(24, 12, 6, 0.62));
+  box-shadow: 0 0 18px rgba(0, 0, 0, 0.5), inset 0 0 18px rgba(255, 179, 71, 0.07);
+  transition: border-color 0.08s, box-shadow 0.08s, transform 0.08s;
+}
+.touch-zone-fire.pressed .touch-fire-pad {
+  border-color: var(--lantern);
+  box-shadow: 0 0 26px rgba(255, 179, 71, 0.55), inset 0 0 20px rgba(255, 179, 71, 0.14);
+  transform: scale(0.94);
+}
+
+/* Planning parks the hero and turns a tap into the placement UI, so the attack
+   zone must not be in front of the map at all. */
+.touch-layer.is-planning .touch-zone-fire,
 .touch-layer.is-planning .touch-actions { display: none; }
-.touch-layer.is-planning .touch-zone-move { height: 34%; bottom: calc(120px + var(--safe-b)); }
+/* The move stick stays — it pans the camera — but as a SMALL pad, not a
+   quadrant. At 46% x 34% it covered most of the lower-left board and silently
+   swallowed every placement tap that landed there, which is why turrets could
+   not be placed on a phone. */
+.touch-layer.is-planning .touch-zone-move {
+  left: calc(8px + var(--safe-l));
+  bottom: calc(122px + var(--safe-b));
+  width: 132px; height: 132px;
+  border: 1px dashed rgba(201, 118, 47, 0.4);
+  border-radius: 50%;
+}
 
 .touch-stick {
   position: absolute; width: 116px; height: 116px;
@@ -319,11 +348,25 @@ body.rh-touch .death-overlay .sub { font-size: 13px; }
 /* Landscape phones, continued. These have to sit AFTER the control rules
    above: same specificity, so the later block is the one that wins. */
 @media (max-height: 520px) {
-  /* Portrait parks the ability buttons above the self bar; with a third of the
-     height that offset lands them on top of the minimap. Drop them into the
-     bottom-right corner, which is where the thumb already is. */
-  .touch-actions { bottom: calc(12px + var(--safe-b)); gap: 10px; }
+  /* Portrait stacks the ability buttons ABOVE the attack pad; landscape has a
+     third of the height, so that offset lands them on the minimap. Move them
+     inboard instead — beside the pad, not on top of it. */
+  .touch-actions {
+    bottom: calc(20px + var(--safe-b));
+    right: calc(152px + var(--safe-r));
+    gap: 10px;
+  }
   .touch-btn { width: 50px; height: 50px; font-size: 17px; }
+  .touch-fire-pad {
+    right: calc(18px + var(--safe-r)); bottom: calc(18px + var(--safe-b));
+    width: 96px; height: 96px;
+  }
+
+  /* The command panel is taller than a landscape phone: the leaderboard button
+     fell off the bottom edge. Measured at 390px tall, 0.62 is the largest that
+     fits at all — 0.6 leaves room for the home indicator to sit under it. */
+  .title-screen { --title-scale: 0.6; }
+  .title-menu { top: 50%; }
   .touch-menu { top: calc(40px + var(--safe-t)); width: 40px; height: 40px; }
   .touch-stick { width: 92px; height: 92px; margin: -46px 0 0 -46px; }
   .touch-knob { width: 42px; height: 42px; }
@@ -334,4 +377,35 @@ body.rh-touch .death-overlay .sub { font-size: 13px; }
   body.rh-touch .bars { flex: 0 1 300px; max-width: 300px; }
   body.rh-touch .toast-stack { top: calc(78px + var(--safe-t)); }
   body.rh-touch .center-banner { top: 30%; }
+}
+
+/* ---------- landscape gate (touch only) ---------- */
+
+.rotate-gate {
+  position: absolute; inset: 0; z-index: 40;
+  display: none;
+  flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  padding: 24px;
+  text-align: center;
+  background: var(--near-black);
+  pointer-events: auto; /* nothing behind it should be reachable */
+}
+.rotate-gate.on { display: flex; }
+.rotate-icon {
+  width: 74px; height: 116px;
+  border: 2px solid var(--amber); border-radius: 10px;
+  box-shadow: 0 0 26px rgba(201, 118, 47, 0.28);
+  animation: rotate-hint 2.4s ease-in-out infinite;
+}
+.rotate-title {
+  font-size: 20px; letter-spacing: 0.22em; text-transform: uppercase;
+  color: var(--lantern);
+}
+.rotate-sub { font-size: 13px; color: var(--dim); letter-spacing: 0.06em; }
+@keyframes rotate-hint {
+  0%, 30% { transform: rotate(0deg); }
+  60%, 100% { transform: rotate(-90deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rotate-icon { animation: none; transform: rotate(-90deg); }
 }

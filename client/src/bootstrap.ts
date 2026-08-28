@@ -17,6 +17,8 @@ import { MatchViewBinder } from './view/binder.js';
 import { OccluderFader } from './view/occlusion.js';
 import { InputController } from './input/input.js';
 import { TouchControls, prefersTouchControls } from './input/touch-controls.js';
+import { headingAim } from './input/aim.js';
+import { OrientationGate } from './ui/orientation.js';
 import { UIController } from './ui/screens.js';
 import { FeelAudio } from './feel/audio.js';
 import { VfxSystem } from './feel/vfx.js';
@@ -97,13 +99,17 @@ export class GameShell {
     this.canvas = canvas;
     this.engine = engine ?? new Engine(canvas, true, { adaptToDeviceRatio: true });
     // adaptToDeviceRatio renders at the full device pixel ratio, which is 3 on
-    // most phones — nine times the fragments of a CSS-pixel buffer, for a
-    // scene that is already fill-heavy. Cap the effective ratio at 2; the
-    // difference is invisible at arm's length and it is the single biggest
-    // frame-rate win on mobile.
+    // most phones — nine times the fragments of a CSS-pixel buffer, for a scene
+    // that is already fill-heavy. Cap the EFFECTIVE ratio at 2.
+    //
+    // The scaling level is a DIVISOR, not a ratio: Babylon does
+    // setSize(cssWidth / level), so level 0.5 renders at 2x and level 1.5
+    // renders at two-THIRDS of CSS resolution. Passing dpr/2 here (=1.5 on a
+    // phone) therefore rendered below native and the frame came back visibly
+    // soft — upscaled, not downsampled. It must be 1/ratio.
     if (!engine && prefersTouchControls()) {
       const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-      if (dpr > 2) this.engine.setHardwareScalingLevel(dpr / 2);
+      if (dpr > 2) this.engine.setHardwareScalingLevel(1 / 2);
     }
     this.scene = new Scene(this.engine);
     this.env = buildEnvironment(this.scene, { lite: typeof location !== 'undefined' && new URLSearchParams(location.search).has('lite') });
@@ -214,7 +220,13 @@ export class GameShell {
     this.touch = prefersTouchControls()
       ? new TouchControls(uiRoot, this.input, () => this.input.pressVirtual('esc'))
       : null;
-    if (this.touch) document.body.classList.add('rh-touch');
+    if (this.touch) {
+      document.body.classList.add('rh-touch');
+      this.input.setTouchMode(true);
+      // Portrait shows a sliver of a very wide board; ask for the phone to be
+      // turned rather than ship a second, worse layout.
+      new OrientationGate(uiRoot);
+    }
   }
 
   start(): void {
@@ -330,13 +342,8 @@ export class GameShell {
     }
     if (edges.n) this.ui.toggleLevelup();
 
-    // The aim stick publishes a direction; the controller needs the hero to
-    // turn that into the ground POINT every caller here already expects.
-    if (hero) this.input.setHeroPos(hero.pos);
-
     if (hero) {
-      const cursor = this.input.cursorGround;
-      const aim: [number, number] = [cursor[0] - hero.pos[0], cursor[1] - hero.pos[1]];
+      const aim = this.aimVector(hero.pos, hero.facing);
       const facing = Math.atan2(aim[1], aim[0]);
       a.setInput({
         moveDir: this.input.moveDir(),
@@ -428,7 +435,7 @@ export class GameShell {
             this.aimHintShown = true;
             this.ui.toast(
               this.touch
-                ? 'Right thumb aims and fires — left thumb moves'
+                ? 'Left thumb moves and turns — tap the right to attack'
                 : 'Hold LEFT-CLICK to attack — aim with the cursor',
               'info',
             );
@@ -492,8 +499,9 @@ export class GameShell {
             this.binder.cast(caster.id, snap.simElapsed, slot);
           }
           this.audio.abilityCast(ev['ability'] as string);
-          const aim = this.input.cursorGround;
-          const dir = new Vector3(aim[0] - caster.pos[0], 0, aim[1] - caster.pos[1]);
+          // Same heading the shot used, so the vfx points where the ability went.
+          const a2 = this.aimVector(caster.pos, caster.facing);
+          const dir = new Vector3(a2[0], 0, a2[1]);
           dir.normalize();
           const from = toV3(caster.pos, 0.9);
           if (ev['ability'] === 'deadeye') {
@@ -599,6 +607,24 @@ export class GameShell {
           break;
       }
     }
+  }
+
+  /**
+   * Which way the hero shoots this frame.
+   *
+   * Mouse: at the cursor — the cursor IS the aim, and the reticle says so.
+   *
+   * Touch: along the way the hero is already FACING, which is the way the move
+   * stick last pushed. A thumb cannot hover, so the alternative (aim at the
+   * point you tapped) forces the player to tap somewhere other than the button
+   * they are trying to press, and to aim and fire with one gesture. Steering
+   * with the left thumb and tapping attack with the right is the twin-stick
+   * shape people already expect, and it keeps the two thumbs independent.
+   */
+  private aimVector(pos: readonly [number, number], facing: number): [number, number] {
+    if (this.touch) return headingAim(this.input.moveDir(), facing);
+    const cursor = this.input.cursorGround;
+    return [cursor[0] - pos[0], cursor[1] - pos[1]];
   }
 
   /** Every shot that actually fired this frame gets feedback — muzzle flash,
